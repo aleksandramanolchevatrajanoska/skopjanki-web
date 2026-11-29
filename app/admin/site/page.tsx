@@ -5,6 +5,7 @@ import { clubMovement, saveStatsBase, statsBase } from "@/lib/services/points";
 import { Flash } from "@/components/Flash";
 import { ImageUploader } from "@/components/Interactive";
 import { addExampleEvents, removeExampleEvents } from "@/lib/services/examples";
+import { membersShownSetting, saveMembersShown } from "@/lib/services/club";
 
 async function remove() {
   "use server";
@@ -24,6 +25,12 @@ async function clearExamples() {
   await attempt("/admin/site", () => removeExampleEvents(prisma));
 }
 
+async function saveMembers(form: FormData) {
+  "use server";
+  await requireOwner();
+  await attempt("/admin/site", () => saveMembersShown(prisma, int(form.get("membersShown"))));
+}
+
 async function saveBase(form: FormData) {
   "use server";
   await requireOwner();
@@ -38,6 +45,7 @@ async function saveBase(form: FormData) {
 export default async function SiteAdmin({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const team = await prisma.siteImage.findUnique({ where: { key: "team" }, select: { updatedAt: true } });
+  const membersShown = await membersShownSetting(prisma);
   const examples = await prisma.event.count({ where: { example: true } });
   const [base, shown] = await Promise.all([statsBase(prisma), clubMovement(prisma)]);
   return (
@@ -65,6 +73,14 @@ export default async function SiteAdmin({ searchParams }: { searchParams: Promis
             <div><label htmlFor="eventsHeld">Events held before the site</label><input id="eventsHeld" name="eventsHeld" type="number" min={0} defaultValue={base.eventsHeld} /></div>
           </div>
           <p style={{ marginTop: 12 }}><button className="btn sm" type="submit">Save</button></p>
+        </form>
+      </section>
+      <section className="card" style={{ maxWidth: 640, marginTop: 16 }}>
+        <h2>Members number on the home page</h2>
+        <p className="meta">The home page shows at least this many members. When the real number of members on the site is higher, the real number shows. 0 shows only the real number.</p>
+        <form action={saveMembers} className="row">
+          <input name="membersShown" type="number" min={0} defaultValue={membersShown} style={{ maxWidth: 120 }} />
+          <button className="btn sm" type="submit">Save</button>
         </form>
       </section>
       <section className="card" style={{ maxWidth: 640, marginTop: 16 }}>

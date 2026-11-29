@@ -35,7 +35,7 @@ describe("posters and club numbers", () => {
     expect(await code(setPoster(db, ev.id, "image/png", Buffer.from("not an image")))).toBe("PHOTO_TYPE");
     const saved = await db.event.findUniqueOrThrow({ where: { id: ev.id }, include: { poster: true } });
     expect([saved.tagline, saved.vibe, saved.agenda, saved.poster?.mime]).toEqual(["Tennis & wine", "BOTH", [["18:00", "Tennis"]], "image/png"]);
-    expect(await clubStats(db)).toEqual({ girls: 1, plans: 1, partners: 0 });
+    expect(await clubStats(db)).toEqual({ girls: 1, plans: 1, partners: 0, members: 15 });
   });
 });
 

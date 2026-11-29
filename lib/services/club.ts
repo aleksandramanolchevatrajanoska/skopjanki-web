@@ -269,13 +269,29 @@ export async function removePoster(db: Db, eventId: string) {
 
 /* ---------- Club numbers for the home page ---------- */
 
-export async function clubStats(db: Db) {
-  const [girls, plans, partners] = await Promise.all([
+export const MEMBERS_SHOWN_DEFAULT = 15;
+
+/** The members number on the home page: at least what the organiser set, more once there are more members. */
+export async function membersShownSetting(db: Db) {
+  const row = await db.setting.findUnique({ where: { key: "stats.membersShown" } });
+  const v = Number(row?.value);
+  return row && Number.isFinite(v) && v >= 0 ? Math.round(v) : MEMBERS_SHOWN_DEFAULT;
+}
+
+export async function saveMembersShown(db: Db, n: number | null) {
+  const v = String(Math.max(0, Math.round(Number(n ?? 0)) || 0));
+  await db.setting.upsert({ where: { key: "stats.membersShown" }, create: { key: "stats.membersShown", value: v }, update: { value: v } });
+}
+
+export async function clubStats(db: Db, now = new Date()) {
+  const [girls, plans, partners, members, membersMin] = await Promise.all([
     db.user.count({ where: { status: "APPROVED" } }),
     db.event.count({ where: { status: "APPROVED" } }),
     db.partner.count({ where: { active: true } }),
+    db.user.count({ where: { status: "APPROVED", isOwner: false, memberUntil: { gt: now } } }),
+    membersShownSetting(db),
   ]);
-  return { girls, plans, partners };
+  return { girls, plans, partners, members: Math.max(members, membersMin) };
 }
 
 /* ---------- Site images (organiser) ---------- */

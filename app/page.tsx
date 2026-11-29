@@ -140,6 +140,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <div><b>{move.socialHours}</b><span>{t.statSocialHours}</span></div>
           <div><b>{move.km}</b><span>{t.statKm}</span></div>
           {stats.girls > 0 && <div><b>{stats.girls}</b><span>{t.statGirls}</span></div>}
+          {stats.members > 0 && <div><b>{stats.members}</b><span>{t.statMembers}</span></div>}
           {stats.partners > 0 && <div><b>{stats.partners}</b><span>{t.statPartners}</span></div>}
           <div><b>{move.eventsHeld}</b><span>{t.statEventsHeld}</span></div>
         </div>

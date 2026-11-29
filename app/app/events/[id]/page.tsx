@@ -239,7 +239,10 @@ export default async function EventPage({ params, searchParams }: Params) {
   // The captain of a term plays free.
   const captainFreeNow = isCaptain && e.kind !== "FUSION";
   const myPrice: [number, number] | null = e.range ? (captainFreeNow ? [0, 0] : mine?.isMember ?? member ? e.range.member : e.range.nonMember) : null;
-  const placeText = [e.partner?.name ?? e.place, e.partner?.address].filter(Boolean).join(", ");
+  // The place typed on the event wins; the partner's address is only the fallback.
+  const ownPlace = e.place?.trim() || null;
+  const placeText = ownPlace ?? [e.partner?.name, e.partner?.address].filter(Boolean).join(", ");
+  const mapsHref = ownPlace ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ownPlace)}` : e.partner?.mapsUrl ?? null;
   const calUrl = googleCalendarUrl({ ...e, place: placeText }, appUrl(`/app/events/${e.id}`));
   const img = hasPoster
     ? posterUrl(e.id, hasPoster.updatedAt)
@@ -306,9 +309,10 @@ export default async function EventPage({ params, searchParams }: Params) {
               <p>
                 <span className="ev-ic" aria-hidden="true">⌖</span>
                 <span>
-                  {e.partner?.name ?? e.place}
-                  {e.partner?.address && <span className="meta"> · {e.partner.address}</span>}
-                  {e.partner?.mapsUrl && <> · <a href={e.partner.mapsUrl}>Maps</a></>}
+                  {ownPlace ?? e.partner?.name}
+                  {!ownPlace && e.partner?.address && <span className="meta"> · {e.partner.address}</span>}
+                  {mapsHref && <> · <a href={mapsHref} target="_blank" rel="noopener noreferrer">Maps</a></>}
+                  {ownPlace && e.partner && <><br /><span className="meta">{t.withPartner} {e.partner.name}</span></>}
                 </span>
               </p>
             )}

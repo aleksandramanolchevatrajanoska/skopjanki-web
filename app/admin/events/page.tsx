@@ -66,7 +66,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
     prisma.event.findMany({
       where: past ? { startsAt: { lt: now } } : { startsAt: { gte: now } },
       orderBy: { startsAt: past ? "desc" : "asc" },
-      include: { partner: true, captain: true, poster: { select: { updatedAt: true } }, _count: { select: { reservations: { where: { status: "CONFIRMED" } } } } },
+      include: { partner: true, captain: true, poster: { select: { updatedAt: true } }, _count: { select: { reservations: { where: { status: "CONFIRMED" } } } }, reservations: { where: { status: "WAITLIST" }, select: { id: true } } },
     }),
     prisma.partner.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.event.count({ where: { startsAt: { gte: now } } }),
@@ -99,7 +99,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
                     <ImageUploader endpoint="/api/admin/poster" fields={{ eventId: e.id }} label={e.poster || e.imageUrl ? "Replace" : "Upload"} uploading="Uploading…" failed="Upload failed" />
                   </div>
                 </td>
-                <td>{e._count.reservations} / {e.maxSpots} <span className="meta">(min {e.minSpots})</span></td>
+                <td>{e._count.reservations} / {e.maxSpots} <span className="meta">(min {e.minSpots})</span>{e.reservations.length > 0 && <div><a href={`/admin/events/${e.id}`} className="tag p">{e.reservations.length} waiting</a></div>}</td>
                 <td>{e.kind === "FUSION" ? "–" : e.captain?.name ?? <span className="meta">none yet</span>}</td>
                 <td>{e.status.toLowerCase()}{e.lockedAt ? " · price fixed" : ""}</td>
                 <td>

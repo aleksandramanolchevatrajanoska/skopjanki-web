@@ -5,6 +5,7 @@ import { attempt, str } from "@/lib/act";
 import { formatDateTime } from "@/lib/time";
 import { cancelEvent, updateEvent } from "@/lib/services/events";
 import { assignCaptain, removeCaptain } from "@/lib/services/captains";
+import { addParticipant } from "@/lib/services/eventdesk";
 import { canHaveCaptain } from "@/lib/pricing";
 import { isMember } from "@/lib/membership";
 import { AppError } from "@/lib/services/common";
@@ -60,6 +61,13 @@ async function setCaptain(form: FormData) {
   await attempt(`/admin/events/${id}`, () => assignCaptain(prisma, id, String(form.get("userId"))), "captainSet");
 }
 
+async function letIn(form: FormData) {
+  "use server";
+  const owner = await requireOwner();
+  const id = String(form.get("id"));
+  await attempt(`/admin/events/${id}`, () => addParticipant(prisma, owner.id, id, String(form.get("userId"))));
+}
+
 async function dropCaptain(form: FormData) {
   "use server";
   await requireOwner();
@@ -79,6 +87,7 @@ export default async function AdminEvent({ params, searchParams }: { params: Pro
     },
   });
   if (!e) notFound();
+  const waiting = e.reservations.filter((r) => r.status === "WAITLIST");
   const partners = await prisma.partner.findMany({ orderBy: { name: "asc" } });
   const hasPoster = await prisma.eventPoster.findUnique({ where: { eventId: id }, select: { updatedAt: true } });
   const late = await prisma.reservation.findMany({ where: { eventId: id, lateCancel: true }, include: { user: true } });
@@ -100,7 +109,7 @@ export default async function AdminEvent({ params, searchParams }: { params: Pro
           <h2>Girls ({e.reservations.filter((r) => r.status === "CONFIRMED").length} / {e.maxSpots})</h2>
           <table>
             <tbody>
-              {e.reservations.map((r) => (
+              {e.reservations.filter((r) => r.status !== "WAITLIST").map((r) => (
                 <tr key={r.id}>
                   <td>{r.user.name}{r.userId === e.captainId ? " ♛" : ""}<div className="meta">{r.user.phone ?? r.user.email}</div></td>
                   <td>{r.status.toLowerCase().replace("_", " ")}</td>
@@ -110,6 +119,26 @@ export default async function AdminEvent({ params, searchParams }: { params: Pro
               ))}
             </tbody>
           </table>
+          {waiting.length > 0 && (
+            <>
+              <h3 style={{ marginTop: 18 }}>Waiting list ({waiting.length})</h3>
+              <p className="meta">In order of joining. Non-members who joined in the members&apos; first 48 hours get a seat automatically when the 48 hours end, if one is left.</p>
+              <table>
+                <tbody>
+                  {waiting.map((r, i) => (
+                    <tr key={r.id}>
+                      <td>{i + 1}.</td>
+                      <td>{r.user.name}<div className="meta">{r.user.phone ?? r.user.email}</div></td>
+                      <td>{r.isMember ? "member ♛" : "non-member"}<div className="meta">since {formatDateTime(r.createdAt, "en")}</div></td>
+                      <td>
+                        <form action={letIn}><input type="hidden" name="id" value={e.id} /><input type="hidden" name="userId" value={r.userId} /><button className="btn sm" type="submit">Let her in</button></form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
           {late.length > 0 && <p className="meta" style={{ marginTop: 8 }}>Late cancellations: {late.map((r) => r.user.name + (r.replacedAt ? " (replaced)" : "")).join(", ")}</p>}
           {e.debts.length > 0 && <p className="meta">Debts: {e.debts.map((d) => `${d.user.name} ${d.amount} MKD ${d.paidAt ? "paid" : d.waivedAt ? "waived" : "open"}`).join(" · ")}</p>}
           {e.captain && (

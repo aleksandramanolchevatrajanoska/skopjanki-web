@@ -251,6 +251,7 @@ export default async function EventPage({ params, searchParams }: Params) {
     canManage && e.workshop ? workshopCommission(prisma, id) : null,
   ]);
   const confirmed = people.filter((p) => p.status === "CONFIRMED");
+  const waitingList = people.filter((p) => p.status === "WAITLIST" || p.status === "OFFERED").sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
   // Captain's corner data (needs the list of girls first)
   let finalPrices: { nonMember: number; member: number } | null = null;
@@ -644,6 +645,25 @@ export default async function EventPage({ params, searchParams }: Params) {
                   </select>
                   <button className="btn sm" type="submit">+ {t.addFromClubButton}</button>
                 </form>
+              )}
+              {waitingList.length > 0 && (
+                <>
+                  <h3>{t.waitlistTitle} ({waitingList.length})</h3>
+                  <ol className="desk-list">
+                    {waitingList.map((p) => (
+                      <li key={p.id}>
+                        <span>{p.user.name} <span className="meta">· {p.isMember ? t.member : t.nonMember}{p.status === "OFFERED" ? ` · ${t.waitlistOffered}` : ""}</span></span>
+                        {p.status === "WAITLIST" && (
+                          <form action={doAddParticipant}>
+                            <input type="hidden" name="eventId" value={e.id} />
+                            <input type="hidden" name="userId" value={p.userId} />
+                            <button className="btn sm ghost" type="submit">{t.waitlistLetIn}</button>
+                          </form>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </>
               )}
               {e.kind !== "FUSION" && attendanceOpen ? (
                 <form action={doAttendance}>

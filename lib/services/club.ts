@@ -77,6 +77,12 @@ export function monthKey(d = new Date()) {
   return dateToSkopjeLocal(d).slice(0, 7);
 }
 
+/** The month before, as "2026-11". */
+export function prevMonthKey(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
 export function monthRange(month: string) {
   const [y, m] = month.split("-").map(Number);
   const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
@@ -84,12 +90,12 @@ export function monthRange(month: string) {
 }
 
 /** The events that give her a stamp this month: past, on the list (or the captain), not marked absent. */
-export async function stampEventsThisMonth(db: Db, userId: string, now = new Date()) {
-  const { from } = monthRange(monthKey(now));
+export async function stampEventsThisMonth(db: Db, userId: string, now = new Date(), month = monthKey(now)) {
+  const { from, to } = monthRange(month);
   const events = await db.event.findMany({
     where: {
       status: { not: "CANCELLED" },
-      startsAt: { gte: from, lt: now },
+      startsAt: { gte: from, lt: to < now ? to : now },
       OR: [
         { reservations: { some: { userId, status: "CONFIRMED", OR: [{ attended: null }, { attended: true }] } } },
         { captainId: userId },

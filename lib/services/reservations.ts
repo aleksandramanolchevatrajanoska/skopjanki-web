@@ -177,6 +177,8 @@ export async function cancelReservation(db: Db, userId: string, eventId: string,
     });
     if (credit > 0) await tx.user.update({ where: { id: userId }, data: { creditBalance: { increment: credit } } });
     if (r.status !== "WAITLIST") await offerNext(tx, event, now, out);
+    const who = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    await tellOrganiser(tx, event, who, late ? `Откажа доцна${debt ? ` (должи ${debt} ден.)` : ""}` : r.status === "WAITLIST" ? "Се тргна од листата на чекање" : "Откажа", now, out);
     return { late, debt, credit };
   });
   await flush(out);
@@ -208,6 +210,7 @@ export async function acceptOffer(db: Db, userId: string, eventId: string, now =
       await tx.reservation.update({ where: { id: r.id }, data: { status: "CONFIRMED", isMember: member, offeredUntil: null } });
     }
     await handleReplacement(tx, event, now, out);
+    await tellOrganiser(tx, event, r.user, "Го прифати местото од листата на чекање", now, out);
     return { reservationId: r.id, status: "CONFIRMED" as const };
   });
   await flush(out);
@@ -232,6 +235,7 @@ export async function confirmPayment(db: Db, stripeSessionId: string, paymentInt
         data: { status: "CONFIRMED", paidAmount: amountPaid, stripePaymentIntentId: paymentIntentId, holdUntil: null },
       });
       await handleReplacement(tx, r.event, now, out);
+      await tellOrganiser(tx, r.event, r.user, `Плати ${amountPaid} ден. онлајн`, now, out);
       out.push({
         to: r.user.email,
         subject: `You're in: ${r.event.title}`,
@@ -315,6 +319,7 @@ export async function releaseEarlyWaitlists(db: Db, now = new Date()) {
         if (free > 0) {
           await tx.reservation.update({ where: { id: r.id }, data: { status: "CONFIRMED", isMember: isMember(r.user, now) } });
           free--;
+          await tellOrganiser(tx, ev, r.user, "Влезе од листата на чекање (по 48 ч за членки)", now, out);
           out.push({
             to: r.user.email,
             subject: mk ? `Влезе: ${ev.title}` : `You're in: ${ev.title}`,

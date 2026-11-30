@@ -93,3 +93,10 @@ export async function ownerEmailsFromDb(db: Tx | Db) {
   const env = (process.env.OWNER_EMAILS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return Array.from(new Set([...owners.map((o) => o.email), ...env]));
 }
+
+/** A short email to the organiser about something a girl did on the site (never about the organiser's own actions). */
+export async function tellOwner(db: Tx | Db, actor: { isOwner: boolean } | null, subject: string, text: string) {
+  if (actor?.isOwner) return;
+  const to = await ownerEmailsFromDb(db);
+  if (to.length) await sendMail({ to, subject, text });
+}

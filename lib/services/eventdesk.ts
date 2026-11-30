@@ -1,6 +1,6 @@
 import { appUrl } from "../email";
 import { formatDateTime } from "../time";
-import { AppError, flush, type Db } from "./common";
+import { AppError, flush, tellOwner, type Db } from "./common";
 
 export const NOTE_MAX = 1000;
 
@@ -56,6 +56,8 @@ export async function addNote(db: Db, userId: string, eventId: string, body: str
   }
   const note = await db.eventNote.create({ data: { eventId, userId, body: text, parentId } });
   await alertCaptain(db, eventId, userId);
+  const [author, ev] = await Promise.all([db.user.findUnique({ where: { id: userId } }), db.event.findUnique({ where: { id: eventId }, select: { title: true } })]);
+  await tellOwner(db, author, `Порака во чатот: ${author?.name} · ${ev?.title}`, `${author?.name}${parentId ? " (одговор)" : ""}:\n\n${text}\n\n${appUrl(`/app/events/${eventId}#notes`)}`);
   return note;
 }
 

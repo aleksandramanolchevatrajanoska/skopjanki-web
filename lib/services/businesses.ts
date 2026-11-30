@@ -1,6 +1,6 @@
 import { isMember } from "../membership";
 import { appUrl } from "../email";
-import { AppError, flush, ownerEmailsFromDb, type Db } from "./common";
+import { AppError, flush, ownerEmailsFromDb, tellOwner, type Db } from "./common";
 import { looksLikeImage, PHOTO_TYPES, POSTER_MAX_BYTES } from "./club";
 
 export const BUSINESSES_PER_MEMBER = 2;
@@ -60,6 +60,8 @@ export async function manageableBusiness(db: Db, actorId: string, id: string) {
 /** She edits her business; it stays approved (the organiser can still hide it). Links: one per line, up to 5. */
 export async function updateBusiness(db: Db, actorId: string, id: string, i: BusinessInput & { links?: string }) {
   await manageableBusiness(db, actorId, id);
+  const actor = await db.user.findUnique({ where: { id: actorId } });
+  await tellOwner(db, actor, `Бизнисот е изменет: ${i.name}`, `${actor?.name} ја смени страницата на бизнисот „${i.name}“.\n${appUrl(`/app/biznisi/${id}`)}`);
   if (!i.name.trim() || !i.category.trim()) throw new AppError("BAD_INPUT");
   const links = (i.links ?? "").split(/\s*\n\s*/).map((l) => l.trim()).filter(Boolean).slice(0, 5).map((l) => l.slice(0, 200));
   return db.memberBusiness.update({
@@ -95,7 +97,10 @@ export async function addBusinessFile(db: Db, actorId: string, id: string, f: { 
   const count = await db.businessFile.count({ where: { businessId: id, kind } });
   if (count >= (pdf ? BUSINESS_MAX_PDFS : BUSINESS_MAX_PHOTOS)) throw new AppError("FILE_LIMIT");
   const name = f.name.replace(/[^\p{L}\p{N} ._()-]/gu, "").trim().slice(0, 80) || (pdf ? "document.pdf" : "photo.jpg");
-  return db.businessFile.create({ data: { businessId: id, kind, name, mime: f.mime, data: new Uint8Array(f.data) } });
+  const file = await db.businessFile.create({ data: { businessId: id, kind, name, mime: f.mime, data: new Uint8Array(f.data) } });
+  const actor = await db.user.findUnique({ where: { id: actorId } });
+  await tellOwner(db, actor, `Нов ${pdf ? "PDF" : "слика"} за бизнис`, `${actor?.name} додаде ${pdf ? "PDF" : "слика"} на својот бизнис.\n${appUrl(`/app/biznisi/${id}`)}`);
+  return file;
 }
 
 export async function removeBusinessFile(db: Db, actorId: string, fileId: string) {

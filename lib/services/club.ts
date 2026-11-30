@@ -1,9 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { isMember } from "../membership";
 import { DAY, dateToSkopjeLocal, skopjeLocalToDate } from "../time";
-import { AppError, type Db } from "./common";
+import { AppError, type Db, tellOwner } from "./common";
 import { cancelReservation } from "./reservations";
-import { sendMail } from "../email";
+import { appUrl, sendMail } from "../email";
 
 /* ---------- Moments: photos ---------- */
 
@@ -30,7 +30,9 @@ export async function addPhoto(db: Db, userId: string, eventId: string, mime: st
   ]);
   const editor = user.isOwner || ev.captainId === userId || (ev.kind === "MEMBER_PLAN" && ev.createdById === userId);
   if (mine >= (editor ? 60 : PHOTOS_PER_GIRL_PER_EVENT)) throw new AppError("PHOTO_LIMIT");
-  return db.photo.create({ data: { eventId, userId, mime, data: new Uint8Array(data) }, select: { id: true } });
+  const photo = await db.photo.create({ data: { eventId, userId, mime, data: new Uint8Array(data) }, select: { id: true } });
+  await tellOwner(db, user, `Нова фотографија: ${user.name} · ${ev.title}`, `${user.name} додаде фотографија на „${ev.title}“.\n${appUrl(`/app/events/${eventId}`)}`);
+  return photo;
 }
 
 /** Checks the file's first bytes so a renamed file cannot pass as an image. */
@@ -184,6 +186,7 @@ export async function deleteAccount(db: Db, userId: string, now = new Date()) {
   if (user.isOwner) throw new AppError("OWNER_CANNOT_DELETE");
   if (user.stripeSubscriptionId && user.memberUntil && user.memberUntil > now) throw new AppError("CANCEL_MEMBERSHIP_FIRST");
   const owner = await db.user.findFirst({ where: { isOwner: true, id: { not: userId } } });
+  await tellOwner(db, user, `Избриша профил: ${user.name}`, `${user.name} (${user.email}) го избриша својот профил на Скопјанки.`);
   // Free her seats in coming events first, so the waiting list gets them as usual.
   await db.event.updateMany({ where: { captainId: userId, startsAt: { gt: now } }, data: { captainId: null } });
   const coming = await db.reservation.findMany({ where: { userId, status: { not: "CANCELLED" }, event: { startsAt: { gt: now } } } });

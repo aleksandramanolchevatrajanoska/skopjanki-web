@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { currentUser } from "@/lib/auth";
+import { currentUser, rememberNext, safeNext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getLocale, getT } from "@/lib/i18n";
 import { str } from "@/lib/act";
@@ -27,6 +27,7 @@ async function join(form: FormData) {
       businessNote: str(form.get("businessNote")),
       locale,
     });
+    await rememberNext(str(form.get("next")), 14);
     if (r.status === "APPROVED") dest = "/login?ok=joinAlready";
   } catch (e) {
     if (e instanceof AppError) dest = `/join?err=${e.code}`;
@@ -38,7 +39,7 @@ async function join(form: FormData) {
 export default async function Join({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const user = await currentUser();
-  if (user?.status === "APPROVED") redirect("/?ok=alreadyIn"); // already in the club: to the home page
+  if (user?.status === "APPROVED") redirect(safeNext(sp.next) ?? "/?ok=alreadyIn"); // already in the club
   const { t, locale } = await getT(user?.locale);
   return (
     <div style={{ maxWidth: 680, margin: "0 auto" }}>
@@ -49,6 +50,7 @@ export default async function Join({ searchParams }: { searchParams: Promise<Rec
       <div className="notice spam-note" role="note"><strong>{t.spamTitle}</strong> {t.spamText}</div>
       {sp.ok ? null : (
         <form action={join} className="card" style={{ marginTop: 16 }}>
+        {sp.next && <input type="hidden" name="next" value={sp.next} />}
           <div className="two">
             <div><label htmlFor="name">{t.name}</label><input id="name" name="name" required autoComplete="name" /></div>
             <div><label htmlFor="email">{t.email}</label><input id="email" name="email" type="email" required autoComplete="email" /></div>

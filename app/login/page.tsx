@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { sendLoginLink } from "@/lib/auth";
+import { rememberNext, sendLoginLink } from "@/lib/auth";
 import { getLocale, getT } from "@/lib/i18n";
 import { str } from "@/lib/act";
 import { Flash } from "@/components/Flash";
@@ -8,6 +8,7 @@ async function login(form: FormData) {
   "use server";
   const locale = await getLocale();
   const ok = await sendLoginLink(str(form.get("email")), locale);
+  if (ok) await rememberNext(str(form.get("next")), 1);
   redirect(ok ? "/login?ok=loginSent" : "/login?ok=loginUnknown");
 }
 
@@ -24,6 +25,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
       <form action={login} className="card" style={{ marginTop: 16 }}>
         <label htmlFor="email">{t.email}</label>
         <input id="email" name="email" type="email" required autoComplete="email" />
+        {sp.next && <input type="hidden" name="next" value={sp.next} />}
         <p style={{ marginTop: 14 }}><button className="btn" type="submit">{t.signIn}</button></p>
       </form>
       <p className="meta" style={{ marginTop: 16 }}><a href="/join">{t.join}</a></p>

@@ -1,6 +1,8 @@
 import { scheduleLifecycle } from "@/lib/services/lazy";
 import { notFound, redirect } from "next/navigation";
-import { requireApproved } from "@/lib/auth";
+import { currentUser, requireApproved } from "@/lib/auth";
+import { EventPreview } from "@/components/EventPreview";
+import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
 import { inTrial, isMember, isMembersOnly } from "@/lib/membership";
@@ -173,10 +175,30 @@ async function doDeleteNote(form: FormData) {
   await attempt(`/app/events/${id}#notes`, () => deleteNote(prisma, user.id, String(form.get("noteId"))));
 }
 
+/** The link preview when an event is shared (Viber, Instagram, WhatsApp). */
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const { id } = await params;
+  const e = await prisma.event.findUnique({ where: { id }, include: { poster: { select: { updatedAt: true } }, partner: { select: { name: true } } } });
+  if (!e || e.status !== "APPROVED") return { title: "Skopjanki" };
+  const when = formatDateTime(e.startsAt, "mk");
+  const where = e.place?.trim() || e.partner?.name || "";
+  const description = [when, where, e.tagline].filter(Boolean).join(" · ");
+  const image = e.poster ? posterUrl(e.id, e.poster.updatedAt) : "/og-default.png";
+  return {
+    title: `${e.title} · Skopjanki`,
+    description,
+    openGraph: { title: `${e.title} · Skopjanki`, description, images: [image], type: "website" },
+    twitter: { card: "summary_large_image", title: e.title, description, images: [image] },
+  };
+}
+
 export default async function EventPage({ params, searchParams }: Params) {
   const { id } = await params;
   const sp = await searchParams;
-  const user = await requireApproved();
+  const viewer = await currentUser();
+  // Someone who is not in the club yet (or still waiting) sees a preview with a way in.
+  if (!viewer || viewer.status !== "APPROVED") return <EventPreview id={id} pending={viewer?.status === "PENDING"} />;
+  const user = viewer;
   const { t, locale } = await getT(user.locale);
   const member = isMember(user);
   scheduleLifecycle();

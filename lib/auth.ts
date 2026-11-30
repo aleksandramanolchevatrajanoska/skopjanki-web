@@ -97,3 +97,22 @@ export async function requireOwner() {
   if (!user.isOwner) redirect("/app");
   return user;
 }
+
+/* ---------- Where to go after signing in (e.g. back to a shared event) ---------- */
+
+const NEXT = "sk_next";
+
+/** Only pages inside the club, never another site. */
+export function safeNext(v: string | null | undefined) {
+  return v && /^\/app\/[A-Za-z0-9/_?=&-]*$/.test(v) ? v : null;
+}
+
+export async function rememberNext(v: string | null | undefined, days: number) {
+  const next = safeNext(v);
+  if (!next) return;
+  (await cookies()).set(NEXT, next, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: days * 86400 });
+}
+
+export async function readNext() {
+  return safeNext((await cookies()).get(NEXT)?.value);
+}

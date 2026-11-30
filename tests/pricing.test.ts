@@ -66,3 +66,16 @@ describe("captains", () => {
     expect(canHaveCaptain({ kind: "FUSION", pricingMode: "ONLINE" })).toBe(false);
   });
 });
+
+describe("stamp periods", () => {
+  it("run 30 days from date to date, following the membership", async () => {
+    const { stampPeriod } = await import("@/lib/services/club");
+    const now = new Date("2026-12-01T00:00:00Z");
+    const member = stampPeriod({ memberUntil: new Date("2026-12-15T10:00:00Z"), approvedAt: null, createdAt: now }, now);
+    expect(member.from.toISOString()).toBe("2026-11-15T10:00:00.000Z");
+    expect(member.to.toISOString()).toBe("2026-12-15T10:00:00.000Z");
+    const other = stampPeriod({ memberUntil: null, approvedAt: new Date("2026-11-20T00:00:00Z"), createdAt: now }, now);
+    expect(other.from.toISOString()).toBe("2026-11-20T00:00:00.000Z");
+    expect(stampPeriod({ memberUntil: null, approvedAt: new Date("2026-11-20T00:00:00Z"), createdAt: now }, now, 1).to.toISOString()).toBe("2026-11-20T00:00:00.000Z");
+  });
+});

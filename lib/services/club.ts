@@ -89,10 +89,30 @@ export function monthRange(month: string) {
   return { from: skopjeLocalToDate(`${month}-01T00:00`), to: skopjeLocalToDate(`${next}-01T00:00`) };
 }
 
-/** The events that give her a stamp this month: past, on the list (or the captain), not marked absent. */
-export async function stampEventsThisMonth(db: Db, userId: string, now = new Date(), month = monthKey(now)) {
-  const { from, to } = monthRange(month);
-  const events = await db.event.findMany({
+export const STAMP_PERIOD_DAYS = 30;
+
+/**
+ * Her stamp period: 30 days from date to date, not the calendar month. For a member it follows her
+ * membership (the period ends when a paid month ends); otherwise it counts from the day she joined.
+ * `back` = 1 gives the period before.
+ */
+export function stampPeriod(u: { memberUntil: Date | null; approvedAt: Date | null; createdAt: Date }, now = new Date(), back = 0) {
+  const len = STAMP_PERIOD_DAYS * 86_400_000;
+  let from: number;
+  if (u.memberUntil && u.memberUntil > now) {
+    const k = Math.ceil((u.memberUntil.getTime() - now.getTime()) / len);
+    from = u.memberUntil.getTime() - k * len;
+  } else {
+    const anchor = (u.approvedAt ?? u.createdAt).getTime();
+    from = anchor + Math.max(0, Math.floor((now.getTime() - anchor) / len)) * len;
+  }
+  from -= back * len;
+  return { from: new Date(from), to: new Date(from + len) };
+}
+
+/** The events that give her a stamp in a period: past, on the list (or the captain), not marked absent. */
+export async function stampEvents(db: Db, userId: string, from: Date, to: Date, now = new Date()) {
+  return db.event.findMany({
     where: {
       status: { not: "CANCELLED" },
       startsAt: { gte: from, lt: to < now ? to : now },
@@ -104,12 +124,13 @@ export async function stampEventsThisMonth(db: Db, userId: string, now = new Dat
     select: { id: true, title: true, startsAt: true },
     orderBy: { startsAt: "asc" },
   });
-  return events;
 }
 
-/** One stamp per plan she joined this month that already happened (and was not marked absent). */
+/** Stamps in her current 30-day period. */
 export async function stampsThisMonth(db: Db, userId: string, now = new Date()) {
-  return (await stampEventsThisMonth(db, userId, now)).length;
+  const u = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { memberUntil: true, approvedAt: true, createdAt: true } });
+  const p = stampPeriod(u, now);
+  return (await stampEvents(db, userId, p.from, p.to, now)).length;
 }
 
 export type AddressInput = { name: string; street: string; zip: string; city: string; consent: boolean };

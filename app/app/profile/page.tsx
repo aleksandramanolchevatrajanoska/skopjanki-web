@@ -15,7 +15,7 @@ import { MemberCardWithHint as MemberCard } from "@/components/MemberCard";
 import { redirect } from "next/navigation";
 import { signOut } from "@/lib/auth";
 import { AppError } from "@/lib/services/common";
-import { deleteAccount, saveQuote, QUOTE_MAX, stampEventsThisMonth, STAMPS_FOR_SURPRISE, monthKey, prevMonthKey } from "@/lib/services/club";
+import { deleteAccount, saveQuote, QUOTE_MAX, stampEvents as loadStampEvents, stampPeriod, STAMPS_FOR_SURPRISE } from "@/lib/services/club";
 
 async function doSaveQuote(form: FormData) {
   "use server";
@@ -66,12 +66,17 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
   const { t, locale } = await getT(user.locale);
   const member = isMember(user);
   const quote = await prisma.quote.findUnique({ where: { userId: user.id } });
+  // Stamps run 30 days from date to date (following her membership), not by calendar month.
+  const period = stampPeriod(user);
+  const lastPeriod = stampPeriod(user, new Date(), 1);
+  const day = (d: Date) => new Intl.DateTimeFormat(locale === "mk" ? "mk-MK" : "en-GB", { day: "numeric", month: "short", timeZone: "Europe/Skopje" }).format(d);
+  const span = (p: { from: Date; to: Date }) => `${day(p.from)} – ${day(new Date(p.to.getTime() - 1))}`;
   const [cards, debts, pts, stampEvents, lastMonthStamps] = await Promise.all([
     loadEventCards({ startsAt: { gte: new Date() }, reservations: { some: { userId: user.id, status: { not: "CANCELLED" } } } }, user.id),
     openDebts(prisma, user.id),
     myPoints(prisma, user.id),
-    stampEventsThisMonth(prisma, user.id),
-    stampEventsThisMonth(prisma, user.id, new Date(), prevMonthKey(monthKey())),
+    loadStampEvents(prisma, user.id, period.from, period.to),
+    loadStampEvents(prisma, user.id, lastPeriod.from, lastPeriod.to),
   ]);
   const stamps = stampEvents.length;
   return (
@@ -90,11 +95,11 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
           <div className="stamp-row" aria-hidden="true">
             {Array.from({ length: STAMPS_FOR_SURPRISE }, (_, i) => <span key={i} className={`stamp${i < stamps ? " on" : ""}`}>♛</span>)}
           </div>
-          <p><strong>{t.stampsTitle}: {Math.min(stamps, STAMPS_FOR_SURPRISE)} / {STAMPS_FOR_SURPRISE}</strong> · {t.stampsHint}</p>
+          <p><strong>{t.stampsTitle} ({span(period)}): {Math.min(stamps, STAMPS_FOR_SURPRISE)} / {STAMPS_FOR_SURPRISE}</strong> · {t.stampsHint}</p>
           {stampEvents.length > 0 && <p className="meta" style={{ margin: 0 }}>{stampEvents.map((s) => s.title).join(" · ")}</p>}
           {lastMonthStamps.length > 0 && (
             <p className="meta" style={{ margin: "6px 0 0" }}>
-              {t.stampsLastMonth.replace("{month}", ((m: string) => m.charAt(0).toUpperCase() + m.slice(1))(new Intl.DateTimeFormat(locale === "mk" ? "mk-MK" : "en-GB", { month: "long", timeZone: "Europe/Skopje" }).format(new Date(`${prevMonthKey(monthKey())}-15T12:00:00Z`))))}: <strong>{Math.min(lastMonthStamps.length, STAMPS_FOR_SURPRISE)} / {STAMPS_FOR_SURPRISE}</strong>{lastMonthStamps.length >= STAMPS_FOR_SURPRISE ? " 🎁" : ""} · {lastMonthStamps.map((s) => s.title).join(" · ")}
+              {span(lastPeriod)}: <strong>{Math.min(lastMonthStamps.length, STAMPS_FOR_SURPRISE)} / {STAMPS_FOR_SURPRISE}</strong>{lastMonthStamps.length >= STAMPS_FOR_SURPRISE ? " 🎁" : ""} · {lastMonthStamps.map((s) => s.title).join(" · ")}
             </p>
           )}
         </div>

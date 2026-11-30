@@ -75,8 +75,9 @@ export async function clubMovement(db: Db, now = new Date()) {
         kind: true, sport: true, title: true, minSpots: true, maxSpots: true, durationMin: true,
         _count: {
           select: {
-            reservations: { where: { status: "CONFIRMED", attended: { not: false } } },
-            guests: { where: { attended: { not: false } } },
+            // Girls who came or weren't marked absent (attendance not marked yet counts as came).
+            reservations: { where: { status: "CONFIRMED", OR: [{ attended: null }, { attended: true }] } },
+            guests: { where: { OR: [{ attended: null }, { attended: true }] } },
           },
         },
       },

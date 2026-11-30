@@ -285,6 +285,21 @@ describe("points and club movement", () => {
     expect((await myPoints(db, a.id, T0)).points).toBe(10);
     expect(await stampsThisMonth(db, a.id, T0)).toBe(1);
   });
+
+  it("club km come from the girls on past events, not from the event's size", async () => {
+    const { clubMovement } = await import("@/lib/services/points");
+    const owner = await girl({ owner: true });
+    const [a, b] = [await girl(), await girl()];
+    const past = await weekly(owner.id, { minSpots: 1, maxSpots: 20, startsAt: new Date(T0.getTime() - 86400_000) });
+    const future = await weekly(owner.id, { minSpots: 1, maxSpots: 20, startsAt: new Date(T0.getTime() + 86400_000) });
+    for (const g of [a, b]) {
+      await db.reservation.create({ data: { eventId: past.id, userId: g.id, status: "CONFIRMED", isMember: false } }); // attendance not marked
+      await db.reservation.create({ data: { eventId: future.id, userId: g.id, status: "CONFIRMED", isMember: false } });
+    }
+    const m = await clubMovement(db, T0);
+    expect(m.visits).toBe(2); // the two girls who came, not 15 (three quarters of 20) and not the future sign-ups
+    expect(m.km).toBe(9); // 2 girls × 1.5 h × 3 km
+  });
 });
 
 describe("partner form", () => {

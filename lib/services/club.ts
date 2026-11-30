@@ -83,17 +83,27 @@ export function monthRange(month: string) {
   return { from: skopjeLocalToDate(`${month}-01T00:00`), to: skopjeLocalToDate(`${next}-01T00:00`) };
 }
 
+/** The events that give her a stamp this month: past, on the list (or the captain), not marked absent. */
+export async function stampEventsThisMonth(db: Db, userId: string, now = new Date()) {
+  const { from } = monthRange(monthKey(now));
+  const events = await db.event.findMany({
+    where: {
+      status: { not: "CANCELLED" },
+      startsAt: { gte: from, lt: now },
+      OR: [
+        { reservations: { some: { userId, status: "CONFIRMED", OR: [{ attended: null }, { attended: true }] } } },
+        { captainId: userId },
+      ],
+    },
+    select: { id: true, title: true, startsAt: true },
+    orderBy: { startsAt: "asc" },
+  });
+  return events;
+}
+
 /** One stamp per plan she joined this month that already happened (and was not marked absent). */
 export async function stampsThisMonth(db: Db, userId: string, now = new Date()) {
-  const { from } = monthRange(monthKey(now));
-  return db.reservation.count({
-    where: {
-      userId,
-      status: "CONFIRMED",
-      OR: [{ attended: null }, { attended: true }],
-      event: { status: "APPROVED", startsAt: { gte: from, lt: now } },
-    },
-  });
+  return (await stampEventsThisMonth(db, userId, now)).length;
 }
 
 export type AddressInput = { name: string; street: string; zip: string; city: string; consent: boolean };

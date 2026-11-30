@@ -17,10 +17,18 @@ function cameWhere(now: Date) {
 }
 
 export async function myPoints(db: Db, userId: string, now = new Date()) {
-  const rs = await db.reservation.findMany({
-    where: { userId, ...cameWhere(now) },
-    select: { event: { select: { captainId: true, kind: true, durationMin: true } } },
-  });
+  const [rs0, captainOnly] = await Promise.all([
+    db.reservation.findMany({
+      where: { userId, ...cameWhere(now) },
+      select: { event: { select: { captainId: true, kind: true, durationMin: true } } },
+    }),
+    // A captain counts as there even if she is not on the list herself.
+    db.event.findMany({
+      where: { captainId: userId, startsAt: { lt: now }, status: { not: "CANCELLED" }, reservations: { none: { userId } } },
+      select: { captainId: true, kind: true, durationMin: true },
+    }),
+  ]);
+  const rs = [...rs0, ...captainOnly.map((event) => ({ event }))];
   const captained = rs.filter((r) => r.event.captainId === userId).length;
   const hours = round1(rs.reduce((s, r) => s + eventMinutes(r.event) / 60, 0));
   const km = rs.reduce((s, r) => s + (playMinutes(r.event) / 60) * KM_PER_HOUR, 0);

@@ -55,6 +55,11 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           <p style={{ margin: "10px 0 0" }}><a className="btn pink" href={`/app/biznisi/${b.id}/uredi`}>✎ {t.businessEditMine}</a></p>
         </div>
       )}
+      {mine && b.offer && (
+        <div className="notice" style={{ marginTop: 14, background: "#FFF1C9", borderLeft: "4px solid #E0A800" }}>
+          <p style={{ margin: 0 }}>♛ <strong>{t.businessCheckCrownTitle}</strong> {t.businessCheckCrownText} <a href="/app/community">{t.businessCheckCrownLink} →</a></p>
+        </div>
+      )}
 
       {poster && (
         // eslint-disable-next-line @next/next/no-img-element

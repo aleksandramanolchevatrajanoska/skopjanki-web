@@ -57,6 +57,7 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
               <a className="btn sm pink" href={`/app/biznisi/${b.id}/uredi`}>✎ {t.businessEditMine}</a>
             </p>
           ))}
+          <p style={{ margin: "12px 0 0", background: "#FFF1C9", borderLeft: "4px solid #E0A800", padding: "8px 10px", borderRadius: 6 }}>♛ <strong>{t.businessCheckCrownTitle}</strong> {t.businessCheckCrownText} <a href="/app/community">{t.businessCheckCrownLink} →</a></p>
         </div>
       )}
 

@@ -65,6 +65,9 @@ export default async function EditBusiness({ params, searchParams }: { params: P
       <p><a href={`/app/biznisi/${b.id}`} className="meta">← {t.businessView}</a></p>
       <h1>{t.businessEditTitle}</h1>
       <Flash sp={sp} locale={locale} />
+      <div className="notice" style={{ marginTop: 0, marginBottom: 14, background: "#FFF1C9", borderLeft: "4px solid #E0A800" }}>
+          <p style={{ margin: 0 }}>♛ <strong>{t.businessCheckCrownTitle}</strong> {t.businessCheckCrownText} <a href="/app/community">{t.businessCheckCrownLink} →</a></p>
+        </div>
 
       <form action={save} className="card">
         <input type="hidden" name="id" value={b.id} />

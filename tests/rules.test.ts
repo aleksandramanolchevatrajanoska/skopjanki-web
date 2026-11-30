@@ -16,7 +16,7 @@ describe("access", () => {
   it("join requests wait for the organiser; only approved girls can reserve", async () => {
     const owner = await girl({ owner: true });
     const e = await weekly(owner.id);
-    await requestJoin(db, { name: "Ana", email: "Ana@Mail.mk", levels: { padel: "Beginner" } });
+    await requestJoin(db, { name: "Ana Test", email: "Ana@Mail.mk", levels: { padel: "Beginner" } });
     const ana = await db.user.findUniqueOrThrow({ where: { email: "ana@mail.mk" } });
     expect(ana.status).toBe("PENDING");
     expect(await code(reserve(db, ana.id, e.id, T0))).toBe("NOT_APPROVED");

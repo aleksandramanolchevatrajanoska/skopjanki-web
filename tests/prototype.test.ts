@@ -421,8 +421,8 @@ describe("estimating past events run before the site", () => {
 describe("joining with interests, skills and background", () => {
   it("keeps what she tells us and drops an unknown background", async () => {
     const { requestJoin } = await import("@/lib/services/users");
-    await requestJoin(db, { name: "Ana", email: "ana@example.com", levels: {}, locale: "mk", topics: ["health"], skills: " фотографија ", background: "creative", businessNote: "Накит @ana.nakit" });
-    await requestJoin(db, { name: "Bea", email: "bea@example.com", levels: {}, locale: "mk", background: "astronaut" });
+    await requestJoin(db, { name: "Ana Test", email: "ana@example.com", levels: {}, locale: "mk", topics: ["health"], skills: " фотографија ", background: "creative", businessNote: "Накит @ana.nakit" });
+    await requestJoin(db, { name: "Bea Test", email: "bea@example.com", levels: {}, locale: "mk", background: "astronaut" });
     const ana = await db.user.findUniqueOrThrow({ where: { email: "ana@example.com" } });
     expect(ana).toMatchObject({ topics: ["health"], skills: "фотографија", background: "creative", businessNote: "Накит @ana.nakit" });
     expect((await db.user.findUniqueOrThrow({ where: { email: "bea@example.com" } })).background).toBeNull();

@@ -68,7 +68,7 @@ export default async function Community({ searchParams }: { searchParams: Promis
             <div className="card girl-card" key={g.id}>
               <div className="between">
                 <h3>{g.name}{g.id === user.id && <span className="meta"> ({t.you})</span>}</h3>
-                {isMember(g) && <span className="tag p" title={t.member}>♛</span>}
+                {isMember(g) && <span className="tag p" title={t.member}>♛ {t.member}</span>}
               </div>
               {g.background && <p className="meta" style={{ margin: 0 }}>{t.backgroundNames[g.background] ?? g.background}</p>}
               {g.bio && <p><strong>{g.bio}</strong></p>}

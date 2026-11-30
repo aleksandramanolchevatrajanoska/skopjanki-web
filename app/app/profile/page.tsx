@@ -93,7 +93,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
       </section>
       <div className="two" style={{ alignItems: "start", marginTop: 16 }}>
         <form action={saveProfile} className="card">
-          <label htmlFor="name">{t.name}</label><input id="name" name="name" defaultValue={user.name} required />
+          <label htmlFor="name">{t.fullName}</label><input id="name" name="name" defaultValue={user.name} required />
           <div className="two">
             <div><label htmlFor="phone">{t.phone}</label><input id="phone" name="phone" defaultValue={user.phone ?? ""} /></div>
             <div><label htmlFor="instagram">{t.instagram}</label><input id="instagram" name="instagram" defaultValue={user.instagram ?? ""} /></div>

@@ -22,6 +22,7 @@ export type JoinInput = {
 export async function requestJoin(db: Db, input: JoinInput) {
   const email = normalizeEmailPlain(input.email);
   if (!input.name.trim() || !/^\S+@\S+\.\S+$/.test(email)) throw new AppError("BAD_INPUT");
+  if (input.name.trim().split(/\s+/).length < 2) throw new AppError("NAME_SURNAME");
   const existing = await db.user.findUnique({ where: { email } });
   if (existing) {
     if (existing.status === "REJECTED") throw new AppError("REQUEST_CLOSED");

@@ -7,6 +7,8 @@ import { addGirl, adminUpdateProfile, closeCancelRequest, decideUser, setMembers
 import { BACKGROUNDS, dicts } from "@/lib/i18n";
 import { str } from "@/lib/act";
 import { markDebtPaid } from "@/lib/services/attendance";
+import { deleteAccount } from "@/lib/services/club";
+import { redirect } from "next/navigation";
 import { Flash } from "@/components/Flash";
 import { CopyButton } from "@/components/Interactive";
 import { memberCardLink, sendMemberCard, sendMissingMemberCards } from "@/lib/services/membercard";
@@ -50,6 +52,14 @@ async function editProfile(form: FormData) {
       bio: str(form.get("bio")), skills: str(form.get("skills")), background: str(form.get("background")),
       showInCommunity: form.get("showInCommunity") === "on",
     }));
+}
+
+/** The organiser deletes a girl's profile and data. She gets no email. */
+async function removeGirl(form: FormData) {
+  "use server";
+  await requireOwner();
+  if (form.get("sure") !== "on") redirect("/admin/girls?err=BAD_INPUT");
+  await attempt("/admin/girls", () => deleteAccount(prisma, String(form.get("id")), new Date(), true), "girlDeleted");
 }
 
 /** Takes a membership request off the list, without telling her. */
@@ -218,6 +228,14 @@ export default async function Girls({ searchParams }: { searchParams: Promise<Re
                       <label className="row check" style={{ fontWeight: 400, marginTop: 8 }}><input type="checkbox" name="showInCommunity" defaultChecked={u.showInCommunity} /> Show in Community</label>
                       <p style={{ marginTop: 8 }}><button className="btn sm pink" type="submit">Save</button></p>
                     </form>
+                    {!u.isOwner && (
+                      <form action={removeGirl} style={{ marginTop: 14, paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
+                        <input type="hidden" name="id" value={u.id} />
+                        <label className="row check" style={{ fontWeight: 400 }}><input type="checkbox" name="sure" required /> Delete {u.name} and all her data for good</label>
+                        <p className="meta" style={{ margin: "4px 0 8px" }}>Her sign-ups for coming events are cancelled and the seats go to the waiting list. She gets no email. This can&apos;t be undone.</p>
+                        <button className="btn sm ghost" type="submit" style={{ color: "#B3261E", borderColor: "#B3261E" }}>✕ Delete girl</button>
+                      </form>
+                    )}
                   </details>
                 </td>
                 <td>{u.isOwner ? "organiser" : u.status.toLowerCase()}</td>

@@ -181,12 +181,12 @@ export async function upcomingSoon(db: Db, userId: string, now = new Date(), day
 
 /* ---------- Delete my data ---------- */
 
-export async function deleteAccount(db: Db, userId: string, now = new Date()) {
+export async function deleteAccount(db: Db, userId: string, now = new Date(), byOrganiser = false) {
   const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
   if (user.isOwner) throw new AppError("OWNER_CANNOT_DELETE");
   if (user.stripeSubscriptionId && user.memberUntil && user.memberUntil > now) throw new AppError("CANCEL_MEMBERSHIP_FIRST");
   const owner = await db.user.findFirst({ where: { isOwner: true, id: { not: userId } } });
-  await tellOwner(db, user, `Избриша профил: ${user.name}`, `${user.name} (${user.email}) го избриша својот профил на Скопјанки.`);
+  if (!byOrganiser) await tellOwner(db, user, `Избриша профил: ${user.name}`, `${user.name} (${user.email}) го избриша својот профил на Скопјанки.`);
   // Free her seats in coming events first, so the waiting list gets them as usual.
   await db.event.updateMany({ where: { captainId: userId, startsAt: { gt: now } }, data: { captainId: null } });
   const coming = await db.reservation.findMany({ where: { userId, status: { not: "CANCELLED" }, event: { startsAt: { gt: now } } } });

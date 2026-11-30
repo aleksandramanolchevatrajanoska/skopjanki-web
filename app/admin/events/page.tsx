@@ -9,7 +9,7 @@ import { importFromLuma } from "@/lib/services/importer";
 import { AppError } from "@/lib/services/common";
 import { EventFields, readEventForm } from "@/components/EventFields";
 import { Flash } from "@/components/Flash";
-import { ImageUploader } from "@/components/Interactive";
+import { ImageUploader, PhotoUploader } from "@/components/Interactive";
 
 async function removeOne(form: FormData) {
   "use server";
@@ -66,7 +66,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
     prisma.event.findMany({
       where: past ? { startsAt: { lt: now } } : { startsAt: { gte: now } },
       orderBy: { startsAt: past ? "desc" : "asc" },
-      include: { partner: true, captain: true, poster: { select: { updatedAt: true } }, _count: { select: { reservations: { where: { status: "CONFIRMED" } } } }, reservations: { where: { status: "WAITLIST" }, select: { id: true } } },
+      include: { partner: true, captain: true, poster: { select: { updatedAt: true } }, _count: { select: { reservations: { where: { status: "CONFIRMED" } } } }, reservations: { where: { status: "WAITLIST" }, select: { id: true } }, photos: { select: { id: true }, orderBy: { createdAt: "asc" }, take: 3 } },
     }),
     prisma.partner.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.event.count({ where: { startsAt: { gte: now } } }),
@@ -97,6 +97,13 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
                       <span className="admin-thumb empty" aria-hidden="true">–</span>
                     )}
                     <ImageUploader endpoint="/api/admin/poster" fields={{ eventId: e.id }} label={e.poster || e.imageUrl ? "Replace" : "Upload"} uploading="Uploading…" failed="Upload failed" />
+                  </div>
+                  <div className="row" style={{ gap: 6, flexWrap: "nowrap", marginTop: 6 }}>
+                    {e.photos.map((ph) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img key={ph.id} src={`/photos/${ph.id}`} alt="" className="admin-thumb" style={{ width: 36, height: 36 }} />
+                    ))}
+                    <PhotoUploader eventId={e.id} labels={{ addPhotos: "Photos", uploading: "Uploading…", uploadFailed: "Upload failed" }} />
                   </div>
                 </td>
                 <td>{e._count.reservations} / {e.maxSpots} <span className="meta">(min {e.minSpots})</span>{e.reservations.length > 0 && <div><a href={`/admin/events/${e.id}`} className="tag p">{e.reservations.length} waiting</a></div>}</td>

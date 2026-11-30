@@ -275,6 +275,16 @@ describe("points and club movement", () => {
     expect(p.km).toBeGreaterThan(0);
     expect((await clubMovement(db, T0)).visits).toBe(1);
   });
+  it("an event without attendance marked still counts, like the stamp card", async () => {
+    const { myPoints } = await import("@/lib/services/points");
+    const { stampsThisMonth } = await import("@/lib/services/club");
+    const owner = await girl({ owner: true });
+    const a = await girl();
+    const ev = await weekly(owner.id, { startsAt: new Date(T0.getTime() - 3600_000) });
+    await db.reservation.create({ data: { eventId: ev.id, userId: a.id, status: "CONFIRMED", isMember: false } });
+    expect((await myPoints(db, a.id, T0)).points).toBe(10);
+    expect(await stampsThisMonth(db, a.id, T0)).toBe(1);
+  });
 });
 
 describe("partner form", () => {

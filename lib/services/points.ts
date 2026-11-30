@@ -11,7 +11,9 @@ export const KM_PER_HOUR = 3;
 
 /** A term counts when she was confirmed, it already happened, and she was not marked absent. */
 function cameWhere(now: Date) {
-  return { status: "CONFIRMED" as const, attended: { not: false }, event: { startsAt: { lt: now }, status: { not: "CANCELLED" as const } } };
+  // Not marked absent: "came" or not marked at all. (A plain `attended: { not: false }` would also drop
+  // the unmarked ones, because in SQL NULL is never "not false".)
+  return { status: "CONFIRMED" as const, OR: [{ attended: null }, { attended: true }], event: { startsAt: { lt: now }, status: { not: "CANCELLED" as const } } };
 }
 
 export async function myPoints(db: Db, userId: string, now = new Date()) {

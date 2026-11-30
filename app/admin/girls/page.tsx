@@ -52,6 +52,13 @@ async function editProfile(form: FormData) {
     }));
 }
 
+/** Takes a membership request off the list, without telling her. */
+async function dropRequest(form: FormData) {
+  "use server";
+  await requireOwner();
+  await attempt("/admin/girls", () => prisma.user.update({ where: { id: String(form.get("id")) }, data: { membershipRequestedAt: null } }));
+}
+
 async function cancelDone(form: FormData) {
   "use server";
   await requireOwner();
@@ -177,6 +184,7 @@ export default async function Girls({ searchParams }: { searchParams: Promise<Re
                     <input type="hidden" name="months" value="1" />
                     <button className="btn sm pink" type="submit">Paid: member for 1 month</button>
                   </form>
+                  <form action={dropRequest}><input type="hidden" name="id" value={u.id} /><button className="btn sm ghost" type="submit" title="Remove from this list. She gets no email.">✕ Remove</button></form>
                 </span>
               </li>
             ))}

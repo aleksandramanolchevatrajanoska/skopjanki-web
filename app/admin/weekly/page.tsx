@@ -2,7 +2,8 @@ import { requireOwner } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { attempt, str } from "@/lib/act";
 import { DAY, weekKey } from "@/lib/time";
-import { composeWeekly, sendWeekly } from "@/lib/services/weekly";
+import { composeWeekly, sendWeekly, sendWeeklyTest } from "@/lib/services/weekly";
+import { redirect } from "next/navigation";
 import { Flash } from "@/components/Flash";
 
 async function save(form: FormData) {
@@ -18,10 +19,17 @@ async function save(form: FormData) {
   );
 }
 
-async function sendNow() {
+async function sendNow(form: FormData) {
   "use server";
   await requireOwner();
+  if (form.get("sure") !== "on") redirect("/admin/weekly?err=BAD_INPUT");
   await attempt("/admin/weekly", () => sendWeekly(prisma, new Date(), true), "weeklySent");
+}
+
+async function sendTest() {
+  "use server";
+  const owner = await requireOwner();
+  await attempt("/admin/weekly", () => sendWeeklyTest(prisma, owner.email), "weeklyTestSent");
 }
 
 export default async function Weekly({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -41,10 +49,9 @@ export default async function Weekly({ searchParams }: { searchParams: Promise<R
     <>
       <h1>Weekly letter</h1>
       <p className="meta" style={{ maxWidth: "62ch" }}>
-        Every Monday from 8:00 the site emails every approved girl who did not switch it off ({recipients} now). Everyone gets the plans of the next 7 days (added by themselves). Members also get the tip of the week, the interesting fact and the thought of the week; the others get a line inviting them to become members.
+        Nothing is sent by itself: you write it, check it with a test to yourself, then send it to every approved girl who did not switch it off ({recipients} now). Everyone gets the plans of the next 7 days (added by themselves). Members also get the tip of the week, the interesting fact and the thought of the week; the others get a line inviting them to become members.
       </p>
       <Flash sp={sp} locale="en" />
-      {sp.ok === "weeklySent" && <p className="notice ok">Sent.</p>}
 
       <nav className="row" style={{ marginTop: 12 }}>
         <a className={`btn sm ${week === thisWeek ? "" : "ghost"}`} href="/admin/weekly">This week ({thisWeek})</a>
@@ -74,8 +81,12 @@ export default async function Weekly({ searchParams }: { searchParams: Promise<R
           </nav>
           <p className="meta">Subject: <strong>{preview.subject}</strong></p>
           <iframe title="Weekly letter preview" srcDoc={preview.html} sandbox="" style={{ width: "100%", height: 720, border: "1px solid var(--line)", borderRadius: 12, background: "#FFF9ED" }} />
+          <form action={sendTest} style={{ marginTop: 12 }}>
+            <button className="btn" type="submit">Send a test to me only</button>
+          </form>
           <form action={sendNow} style={{ marginTop: 12 }}>
-            <button className="btn pink" type="submit">{thisLetter?.sentAt ? "Send again now" : "Send now"} to {recipients} girls</button>
+            <label className="row check" style={{ fontWeight: 400 }}><input type="checkbox" name="sure" required /> Yes, send it to all {recipients} girls{thisLetter?.sentAt ? " (again)" : ""}</label>
+            <button className="btn pink" type="submit" style={{ marginTop: 8 }}>{thisLetter?.sentAt ? "Send again" : "Send"} to {recipients} girls</button>
           </form>
         </div>
       </div>

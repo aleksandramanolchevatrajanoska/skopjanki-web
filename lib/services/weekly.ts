@@ -150,3 +150,11 @@ export function isWeeklySendTime(now: Date) {
   const day = new Date(`${local.slice(0, 10)}T12:00:00Z`).getUTCDay();
   return day === 1 && Number(local.slice(11, 13)) >= 8;
 }
+
+/** A test copy to the organiser only: the member version and the non-member version. */
+export async function sendWeeklyTest(db: Db, to: string, locale: Locale = "mk", now = new Date()) {
+  for (const member of [true, false]) {
+    const { subject, text, html } = await composeWeekly(db, locale, now, member);
+    await sendMail({ to, subject: `[TEST · ${member ? "членка" : "нечленка"}] ${subject}`, text, html });
+  }
+}

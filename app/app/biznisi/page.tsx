@@ -48,6 +48,7 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
       <h1>{t.businessesTitle}</h1>
       <p className="meta" style={{ maxWidth: "62ch" }}>{t.businessesIntro}</p>
       <Flash sp={sp} locale={locale} />
+      <p className="notice" style={{ marginTop: 12 }}>💬 {t.discountHelp.split("@skopjankii")[0]}<a href="https://instagram.com/skopjankii" target="_blank" rel="noopener noreferrer">@skopjankii</a>{t.discountHelp.split("@skopjankii")[1]}</p>
       {mine.length > 0 && (
         <div className="notice" style={{ marginTop: 16, borderLeft: "4px solid var(--pink)" }}>
           <p className="label" style={{ marginTop: 0 }}>{t.businessMine}</p>

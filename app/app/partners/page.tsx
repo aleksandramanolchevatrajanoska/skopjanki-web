@@ -12,7 +12,7 @@ export default async function Partners() {
   return (
     <>
       <div className="between">
-        <div><h1>{t.partners}</h1><p className="meta">{t.partnersIntro}</p></div>
+        <div><h1>{t.partners}</h1><p className="meta">{t.partnersIntro}</p><p className="notice" style={{ marginTop: 12 }}>💬 {t.discountHelp.split("@skopjankii")[0]}<a href="https://instagram.com/skopjankii" target="_blank" rel="noopener noreferrer">@skopjankii</a>{t.discountHelp.split("@skopjankii")[1]}</p></div>
         {!member && <a className="btn pink sm" href="/app/membership">{t.becomeMember}</a>}
       </div>
       <div className="grid">{partners.map((p) => <PartnerCard key={p.id} p={p} locale={locale} member={member} />)}</div>

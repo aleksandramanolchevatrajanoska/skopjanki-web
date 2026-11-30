@@ -52,7 +52,7 @@ export default async function Join({ searchParams }: { searchParams: Promise<Rec
         <form action={join} className="card" style={{ marginTop: 16 }}>
         {sp.next && <input type="hidden" name="next" value={sp.next} />}
           <div className="two">
-            <div><label htmlFor="name">{t.fullName} *</label><input id="name" name="name" required autoComplete="name" pattern="\s*\S+(\s+\S+)+\s*" title={t.errors.NAME_SURNAME} placeholder="Марија Петровска" /><p className="meta" style={{ margin: "4px 0 0" }}>{t.fullNameHint}</p></div>
+            <div><label htmlFor="name">{t.fullName} *</label><input id="name" name="name" required autoComplete="name" pattern="\s*\S+(\s+\S+)+\s*" title={t.errors.NAME_SURNAME} /></div>
             <div><label htmlFor="email">{t.email}</label><input id="email" name="email" type="email" required autoComplete="email" /></div>
             <div><label htmlFor="phone">{t.phone}</label><input id="phone" name="phone" type="tel" autoComplete="tel" /></div>
             <div><label htmlFor="instagram">{t.instagram}</label><input id="instagram" name="instagram" placeholder="@" /></div>

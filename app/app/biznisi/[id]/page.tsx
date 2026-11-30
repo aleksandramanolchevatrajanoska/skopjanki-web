@@ -5,9 +5,11 @@ import { getT } from "@/lib/i18n";
 import { isMember } from "@/lib/membership";
 import { safeUrl } from "@/lib/services/club";
 import { MediaCarousel, ShareButton } from "@/components/Interactive";
+import { checkMembership } from "@/lib/services/businesses";
 
 /** One page per member business: photos, story, links, PDFs and the member offer. */
-export default async function BusinessPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BusinessPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
   const { id } = await params;
   const user = await requireApproved();
   const { t } = await getT(user.locale);
@@ -18,6 +20,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
   const mine = b != null && (b.userId === user.id || user.isOwner);
   if (!b || (b.status !== "APPROVED" && !mine)) notFound();
   const member = isMember(user);
+  const checks = mine && b.status === "APPROVED" && sp.proveri ? await checkMembership(prisma, user.id, sp.proveri) : null;
   const site = safeUrl(b.website);
   const ig = b.instagram ? `https://instagram.com/${b.instagram}` : null;
   const photos = b.files.filter((f) => f.kind === "IMAGE");
@@ -54,6 +57,24 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           <p style={{ margin: 0 }}>{t.businessYours}</p>
           <p style={{ margin: "10px 0 0" }}><a className="btn pink" href={`/app/biznisi/${b.id}/uredi`}>✎ {t.businessEditMine}</a></p>
         </div>
+      )}
+      {mine && b.status === "APPROVED" && (
+        <section id="proveri" className="card" style={{ marginTop: 14 }}>
+          <h2 style={{ fontSize: "1.2rem", marginTop: 0 }}>♛ {t.checkMemberTitle}</h2>
+          <form className="row" action={`/app/biznisi/${b.id}#proveri`}>
+            <input name="proveri" defaultValue={sp.proveri ?? ""} placeholder={t.checkMemberHint} style={{ flex: 1, minWidth: 200 }} />
+            <button className="btn sm pink" type="submit">{t.checkMemberBtn}</button>
+          </form>
+          {checks && (checks.length === 0 ? (
+            <p className="meta" style={{ marginBottom: 0 }}>{t.checkMemberNone}</p>
+          ) : (
+            <ul className="desk-list" style={{ marginBottom: 0 }}>
+              {checks.map((c, i) => (
+                <li key={i}><strong>{c.name}</strong> <span className={c.member ? "tag p" : "tag"}>{c.member ? t.checkMemberYes : t.checkMemberNo}</span></li>
+              ))}
+            </ul>
+          ))}
+        </section>
       )}
       {mine && b.offer && (
         <div className="notice" style={{ marginTop: 14, background: "#FFF1C9", borderLeft: "4px solid #E0A800" }}>

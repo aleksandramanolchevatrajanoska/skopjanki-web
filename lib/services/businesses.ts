@@ -104,3 +104,20 @@ export async function removeBusinessFile(db: Db, actorId: string, fileId: string
   await manageableBusiness(db, actorId, f.businessId);
   await db.businessFile.delete({ where: { id: fileId } });
 }
+
+/**
+ * A business owner checks whether a girl asking for the member discount is a member.
+ * Only yes/no and the name: exact email, or a name with at least 3 letters; at most 5 results.
+ */
+export async function checkMembership(db: Db, actorId: string, query: string, now = new Date()) {
+  const actor = await db.user.findUniqueOrThrow({ where: { id: actorId } });
+  const owns = actor.isOwner || (await db.memberBusiness.count({ where: { userId: actorId, status: "APPROVED" } })) > 0;
+  if (!owns) throw new AppError("FORBIDDEN");
+  const q = query.trim();
+  if (q.length < 3) return [];
+  const where = q.includes("@")
+    ? { email: q.toLowerCase() }
+    : { AND: q.split(/\s+/).map((w) => ({ name: { contains: w, mode: "insensitive" as const } })) };
+  const found = await db.user.findMany({ where: { ...where, status: "APPROVED" }, select: { name: true, memberUntil: true, isOwner: true }, take: 5, orderBy: { name: "asc" } });
+  return found.map((u) => ({ name: u.name, member: isMember(u, now) }));
+}

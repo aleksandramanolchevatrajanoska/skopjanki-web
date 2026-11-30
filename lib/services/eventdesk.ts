@@ -115,9 +115,10 @@ export async function addParticipant(db: Db, actorId: string, eventId: string, u
     create: { eventId, userId, status: "CONFIRMED", isMember: member },
     update: { status: "CONFIRMED", isMember: member, cancelledAt: null, lateCancel: false, offeredUntil: null, holdUntil: null },
   });
-  // Tell her she was added (not when she was already in).
-  if (before?.status !== "CONFIRMED" && userId !== actorId) {
-    const e = await db.event.findUniqueOrThrow({ where: { id: eventId } });
+  const e = await db.event.findUniqueOrThrow({ where: { id: eventId } });
+  // Tell her she was added (not when she was already in, and not when the event already happened:
+  // then the organiser is only putting the list right, for points and stamps).
+  if (before?.status !== "CONFIRMED" && userId !== actorId && e.startsAt > now) {
     const mk = girl.locale !== "en";
     await flush([{
       to: girl.email,

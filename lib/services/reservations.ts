@@ -77,6 +77,7 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
       : await tx.reservation.create({ data: { ...data, eventId, userId } });
 
     if (status === "CONFIRMED") await handleReplacement(tx, event, now, out);
+    await tellOrganiser(tx, event, user, status === "CONFIRMED" ? "Нова пријава" : status === "WAITLIST" ? "На листа на чекање" : "Пријава, чека плаќање", now, out);
     return { reservationId: r.id, status, amountDue };
   });
   await flush(out);
@@ -380,4 +381,18 @@ export async function decideLeave(db: Db, actorId: string, reservationId: string
     });
   });
   await flush(out);
+}
+
+/** An email to the organiser when a girl signs up (not for her own sign-ups; cancellations send none). */
+async function tellOrganiser(tx: Tx, event: Event, user: { name: string; email: string; isOwner: boolean; memberUntil: Date | null }, what: string, now: Date, out: Outbox) {
+  if (user.isOwner) return;
+  const [going, waiting] = await Promise.all([
+    tx.reservation.count({ where: { eventId: event.id, status: "CONFIRMED" } }),
+    tx.reservation.count({ where: { eventId: event.id, status: "WAITLIST" } }),
+  ]);
+  out.push({
+    to: await ownerEmailsFromDb(tx),
+    subject: `${what}: ${user.name} · ${event.title}`,
+    text: `${what}: ${user.name}${isMember(user, now) ? " (членка ♛)" : ""}, ${user.email}\n${event.title}, ${formatDateTime(event.startsAt, "mk")}\n\nДоаѓаат: ${going} / ${event.maxSpots}${waiting ? ` · на листа на чекање: ${waiting}` : ""}\n${appUrl(`/admin/events/${event.id}`)}`,
+  });
 }

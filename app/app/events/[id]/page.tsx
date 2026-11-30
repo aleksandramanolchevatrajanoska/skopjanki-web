@@ -672,8 +672,12 @@ export default async function EventPage({ params, searchParams }: Params) {
                   <p className="label" style={{ marginTop: 12 }}>{t.markAttendance}</p>
                   {confirmed.map((p) => (
                     <label key={p.id} style={{ fontWeight: 400 }} className="row">
-                      <input type="checkbox" name="came" value={p.userId} defaultChecked={p.attended ?? true} disabled={p.userId === e.captainId} />
-                      {p.user.name} <span className="meta">{p.isMember ? t.member : t.nonMember}</span>
+                      {p.userId === e.captainId ? (
+                        <span aria-hidden="true" style={{ width: 22, textAlign: "center" }}>♛</span>
+                      ) : (
+                        <input type="checkbox" name="came" value={p.userId} defaultChecked={p.attended ?? true} />
+                      )}
+                      {p.user.name} <span className="meta">{p.isMember ? t.member : t.nonMember}{p.userId === e.captainId ? ` · ${t.captainCountsAsCame}` : ""}</span>
                     </label>
                   ))}
                   {guests.map((g) => (

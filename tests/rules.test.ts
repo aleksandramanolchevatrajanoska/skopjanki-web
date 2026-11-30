@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db, girl, hours, reset, T0, weekly } from "./helpers";
-import { reserve, cancelReservation, acceptOffer, confirmPayment, expireStale, releaseEarlyWaitlists } from "@/lib/services/reservations";
+import { reserve, cancelReservation, acceptOffer, confirmPayment, expireStale, releaseEarlyWaitlists, requestLeave, decideLeave } from "@/lib/services/reservations";
 import { proposePlan, decidePlan, cancelEvent, createEvent } from "@/lib/services/events";
 import { applyCaptain, decideCaptain } from "@/lib/services/captains";
 import { saveAttendance, openDebts, markDebtPaid } from "@/lib/services/attendance";
@@ -93,7 +93,7 @@ describe("weekly cash rules", () => {
     const { e, members, non } = await tenGirls();
     const early = await cancelReservation(db, non[0].id, e.id, new Date(e.startsAt.getTime() - 49 * 3600_000));
     expect(early).toEqual({ late: false, debt: 0, credit: 0 });
-    const late = await cancelReservation(db, members[0].id, e.id, new Date(e.startsAt.getTime() - 10 * 3600_000));
+    const late = await cancelReservation(db, members[0].id, e.id, new Date(e.startsAt.getTime() - 30 * 3600_000));
     expect(late.late).toBe(true);
     expect(late.debt).toBeGreaterThan(0);
     expect((await openDebts(db, members[0].id))).toHaveLength(1);
@@ -101,9 +101,9 @@ describe("weekly cash rules", () => {
 
   it("late canceller is let off if a girl takes her seat", async () => {
     const { e, members } = await tenGirls();
-    await cancelReservation(db, members[0].id, e.id, new Date(e.startsAt.getTime() - 10 * 3600_000));
+    await cancelReservation(db, members[0].id, e.id, new Date(e.startsAt.getTime() - 30 * 3600_000));
     const newGirl = await girl({ member: true });
-    await reserve(db, newGirl.id, e.id, new Date(e.startsAt.getTime() - 9 * 3600_000));
+    await reserve(db, newGirl.id, e.id, new Date(e.startsAt.getTime() - 29 * 3600_000));
     expect(await openDebts(db, members[0].id)).toHaveLength(0);
   });
 
@@ -129,8 +129,8 @@ describe("weekly cash rules", () => {
 
   it("cancelled for too few girls: nobody owes anything", async () => {
     const { e, members } = await tenGirls();
-    await cancelReservation(db, members[0].id, e.id, new Date(e.startsAt.getTime() - 10 * 3600_000));
-    await cancelEvent(db, e.id, "minimum not reached", new Date(e.startsAt.getTime() - 9 * 3600_000));
+    await cancelReservation(db, members[0].id, e.id, new Date(e.startsAt.getTime() - 30 * 3600_000));
+    await cancelEvent(db, e.id, "minimum not reached", new Date(e.startsAt.getTime() - 29 * 3600_000));
     expect(await openDebts(db, members[0].id)).toHaveLength(0);
   });
 });
@@ -240,5 +240,23 @@ describe("partner applications", () => {
     const p = await db.partner.findFirstOrThrow({ where: { name: "Pointer" } });
     expect(p.notes).toContain("Skopjanki 1300 MKD");
     expect(await code(decidePartnerApplication(db, a.id, true))).toBe("NOT_PENDING");
+  });
+});
+
+describe("last 24 hours", () => {
+  it("no sign-ups; leaving needs approval and then costs nothing", async () => {
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id, { minSpots: 1, maxSpots: 4 });
+    const [a, b] = [await girl(), await girl()];
+    await reserve(db, a.id, e.id, T0);
+    const in20h = new Date(e.startsAt.getTime() - 20 * 3600_000);
+    expect(await code(reserve(db, b.id, e.id, in20h))).toBe("SIGNUP_CLOSED");
+    expect(await code(cancelReservation(db, a.id, e.id, in20h))).toBe("LEAVE_NEEDS_APPROVAL");
+    await requestLeave(db, a.id, e.id, "болна сум", in20h);
+    const r = await db.reservation.findFirstOrThrow({ where: { userId: a.id, eventId: e.id } });
+    expect(await code(decideLeave(db, b.id, r.id, true, in20h))).toBe("FORBIDDEN"); // only organiser or captain
+    await decideLeave(db, owner.id, r.id, true, in20h);
+    expect((await db.reservation.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("CANCELLED");
+    expect(await db.debt.count({ where: { userId: a.id } })).toBe(0);
   });
 });

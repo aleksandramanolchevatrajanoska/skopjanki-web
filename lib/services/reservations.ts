@@ -11,6 +11,9 @@ import {
 const HOLD_MINUTES = 30; // Stripe Checkout sessions last at least 30 minutes
 const OFFER_HOURS = 12;
 const FUSION_REFUND_DAYS = 7;
+/** In the last 24 hours nothing changes by itself: no new sign-ups, and leaving needs approval. */
+export const CHANGE_LOCK_HOURS = 24;
+export const changesLocked = (e: { startsAt: Date }, now: Date) => now.getTime() >= e.startsAt.getTime() - CHANGE_LOCK_HOURS * HOUR;
 
 export type ReserveResult = {
   reservationId: string;
@@ -33,6 +36,7 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
     if (!event || event.status !== "APPROVED") throw new AppError("EVENT_NOT_OPEN");
     if (event.startsAt <= now) throw new AppError("EVENT_STARTED");
     if (!hasPrice(event)) throw new AppError("PRICE_NOT_SET"); // announced, sign-ups open once it has a price
+    if (changesLocked(event, now)) throw new AppError("SIGNUP_CLOSED");
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     if (user.status !== "APPROVED") throw new AppError("NOT_APPROVED");
     const member = isMember(user, now);
@@ -145,6 +149,7 @@ export async function cancelReservation(db: Db, userId: string, eventId: string,
     if (!r || r.status === "CANCELLED") throw new AppError("NOT_RESERVED");
     if (event.captainId === userId && event.kind !== "FUSION") throw new AppError("CAPTAIN_CANNOT_CANCEL");
     if (event.startsAt <= now) throw new AppError("EVENT_STARTED");
+    if (r.status === "CONFIRMED" && changesLocked(event, now)) throw new AppError("LEAVE_NEEDS_APPROVAL");
 
     let late = false;
     let debt = 0;
@@ -346,4 +351,50 @@ async function tellOrganiser(tx: Tx, event: Event, user: { name: string; email: 
     subject: `${what}: ${user.name} · ${event.title}`,
     text: `${what}: ${user.name}${isMember(user, now) ? " (членка ♛)" : ""}, ${user.email}\n${event.title}, ${formatDateTime(event.startsAt, "mk")}\n\nДоаѓаат: ${going} / ${event.maxSpots}${waiting ? ` · на листа на чекање: ${waiting}` : ""}\n${appUrl(`/admin/events/${event.id}`)}`,
   });
+}
+
+/** In the last 24 hours a girl asks to leave; the organiser and the captain get an email. */
+export async function requestLeave(db: Db, userId: string, eventId: string, reason: string, now = new Date()) {
+  const r = await db.reservation.findUnique({ where: { eventId_userId: { eventId, userId } }, include: { user: true, event: { include: { captain: true } } } });
+  if (!r || r.status !== "CONFIRMED") throw new AppError("NOT_RESERVED");
+  if (r.event.startsAt <= now) throw new AppError("EVENT_STARTED");
+  await db.reservation.update({ where: { id: r.id }, data: { leaveRequestedAt: now, leaveReason: reason.trim().slice(0, 300) || null } });
+  const to = await ownerEmailsFromDb(db);
+  if (r.event.captain && !to.includes(r.event.captain.email)) to.push(r.event.captain.email);
+  await flush([{
+    to,
+    subject: `Барање за откажување: ${r.user.name} · ${r.event.title}`,
+    text: `${r.user.name} бара да се откаже од „${r.event.title}“, ${formatDateTime(r.event.startsAt, "mk")}.${reason.trim() ? `\nПричина: ${reason.trim()}` : ""}\nОдобри или одбиј на страницата на настанот:\n${appUrl(`/app/events/${eventId}#desk`)}`,
+  }]);
+}
+
+/** The organiser or the captain decides. Approved: she is off the list with nothing owed and the seat goes to the waiting list. */
+export async function decideLeave(db: Db, actorId: string, reservationId: string, approve: boolean, now = new Date()) {
+  const out: Outbox = [];
+  await db.$transaction(async (tx) => {
+    const r = await tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, include: { user: true } });
+    await lockEventRow(tx, r.eventId);
+    const [event, actor] = await Promise.all([tx.event.findUniqueOrThrow({ where: { id: r.eventId } }), tx.user.findUniqueOrThrow({ where: { id: actorId } })]);
+    if (!actor.isOwner && event.captainId !== actorId) throw new AppError("FORBIDDEN");
+    if (!r.leaveRequestedAt || r.status !== "CONFIRMED") throw new AppError("NOT_FOUND");
+    const mk = r.user.locale !== "en";
+    if (approve) {
+      await tx.reservation.update({ where: { id: r.id }, data: { status: "CANCELLED", cancelledAt: now, lateCancel: false, leaveRequestedAt: null } });
+      await offerNext(tx, event, now, out);
+    } else {
+      await tx.reservation.update({ where: { id: r.id }, data: { leaveRequestedAt: null } });
+    }
+    out.push({
+      to: r.user.email,
+      subject: mk ? `${approve ? "Откажувањето е одобрено" : "Откажувањето не е одобрено"}: ${event.title}` : `${approve ? "You're off the list" : "Leave not approved"}: ${event.title}`,
+      text: mk
+        ? approve
+          ? `Здраво ${r.user.name}, те тргнавме од „${event.title}“. Не должиш ништо. Се гледаме следниот пат!`
+          : `Здраво ${r.user.name}, барањето да се откажеш од „${event.title}“ не е одобрено, па и понатаму си на листата. Ако имаш прашање, пиши ни.\n${appUrl(`/app/events/${event.id}`)}`
+        : approve
+          ? `Hi ${r.user.name}, you're off the list for "${event.title}". You owe nothing. See you next time!`
+          : `Hi ${r.user.name}, your request to leave "${event.title}" was not approved, so you're still on the list. Write to us with any question.\n${appUrl(`/app/events/${event.id}`)}`,
+    });
+  });
+  await flush(out);
 }

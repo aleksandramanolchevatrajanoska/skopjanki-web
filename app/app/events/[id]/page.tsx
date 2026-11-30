@@ -10,7 +10,7 @@ import { attempt, str } from "@/lib/act";
 import { fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
 import { formatDateTime } from "@/lib/time";
 import { lockTime, AppError } from "@/lib/services/common";
-import { reserve, cancelReservation, acceptOffer } from "@/lib/services/reservations";
+import { reserve, cancelReservation, acceptOffer, changesLocked, requestLeave, decideLeave } from "@/lib/services/reservations";
 import { applyCaptain } from "@/lib/services/captains";
 import { saveAttendance, markDebtPaid } from "@/lib/services/attendance";
 import { canHaveCaptain, pricesFor } from "@/lib/pricing";
@@ -71,6 +71,20 @@ async function doCancel(form: FormData) {
   const user = await requireApproved();
   const id = String(form.get("eventId"));
   await attempt(`/app/events/${id}`, () => cancelReservation(prisma, user.id, id));
+}
+
+async function doAskLeave(form: FormData) {
+  "use server";
+  const user = await requireApproved();
+  const id = String(form.get("eventId"));
+  await attempt(`/app/events/${id}`, () => requestLeave(prisma, user.id, id, str(form.get("reason"))));
+}
+
+async function doDecideLeave(form: FormData) {
+  "use server";
+  const user = await requireApproved();
+  const id = String(form.get("eventId"));
+  await attempt(`/app/events/${id}#desk`, () => decideLeave(prisma, user.id, String(form.get("reservationId")), form.get("approve") === "1"));
 }
 
 async function doAccept(form: FormData) {
@@ -210,6 +224,7 @@ export default async function EventPage({ params, searchParams }: Params) {
   const isCaptain = e.captainId === user.id;
   const canManage = isCaptain || user.isOwner;
   const late = now >= lockTime(e);
+  const locked = changesLocked(e, now);
   const mine = e.mine;
   const onlyMembers = isMembersOnly(e);
   const trialOver = !member && !inTrial(user, now);
@@ -377,7 +392,8 @@ export default async function EventPage({ params, searchParams }: Params) {
           )}
           {e.status === "APPROVED" && e.startsAt > now && (e.range || mine) && (
             <div className="stack">
-              {!mine && (
+              {!mine && locked && <p className="notice">{t.signupClosedText}</p>}
+              {!mine && !locked && (
                 <form action={doReserve}>
                   <input type="hidden" name="eventId" value={e.id} />
                   {membersOnlyNow ? (
@@ -425,7 +441,20 @@ export default async function EventPage({ params, searchParams }: Params) {
                   </div>
                 </div>
               )}
-              {mine && mine.status !== "OFFERED" && !isCaptain && (
+              {mine && mine.status === "CONFIRMED" && !isCaptain && locked && (
+                mine.leaveRequestedAt ? (
+                  <p className="notice">{t.leaveAsked}</p>
+                ) : (
+                  <form action={doAskLeave} className="stack">
+                    <input type="hidden" name="eventId" value={e.id} />
+                    <p className="meta" style={{ margin: 0 }}>{t.leaveLockedHint}</p>
+                    <label htmlFor="leave-reason" style={{ margin: 0 }}>{t.leaveReasonLabel}</label>
+                    <input id="leave-reason" name="reason" maxLength={300} />
+                    <button className="btn ghost sm" type="submit">{t.leaveAsk}</button>
+                  </form>
+                )
+              )}
+              {mine && mine.status !== "OFFERED" && !isCaptain && !(locked && mine.status === "CONFIRMED") && (
                 <form action={doCancel}>
                   <input type="hidden" name="eventId" value={e.id} />
                   {late && mine.status === "CONFIRMED" && e.kind !== "FUSION" && <p className="meta">{t.cancelLateWarn}</p>}
@@ -568,6 +597,23 @@ export default async function EventPage({ params, searchParams }: Params) {
                   <button className="btn sm ghost" type="submit">{money.paidAt ? t.workshopMarkUnpaid : t.workshopMarkPaid}</button>
                 </form>
               )}
+            </div>
+          )}
+
+          {confirmed.some((p) => p.leaveRequestedAt) && (
+            <div className="notice" style={{ borderLeft: "4px solid var(--pink)", marginBottom: 14 }}>
+              <p className="label" style={{ marginTop: 0 }}>{t.leaveRequestsTitle}</p>
+              <ul className="desk-list" style={{ margin: 0 }}>
+                {confirmed.filter((p) => p.leaveRequestedAt).map((p) => (
+                  <li key={p.id}>
+                    <span><strong>{p.user.name}</strong>{p.leaveReason ? <span className="meta"> · {p.leaveReason}</span> : null}</span>
+                    <span className="row">
+                      <form action={doDecideLeave}><input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="reservationId" value={p.id} /><input type="hidden" name="approve" value="1" /><button className="btn sm pink" type="submit">{t.leaveApprove}</button></form>
+                      <form action={doDecideLeave}><input type="hidden" name="eventId" value={e.id} /><input type="hidden" name="reservationId" value={p.id} /><input type="hidden" name="approve" value="0" /><button className="btn sm ghost" type="submit">{t.leaveDecline}</button></form>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 

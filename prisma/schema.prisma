@@ -209,6 +209,8 @@ model Reservation {
   stripeSessionId String?           @unique
   stripePaymentIntentId String?
   replacedAt      DateTime? // late canceller whose seat was taken from the waitlist
+  leaveRequestedAt DateTime? // in the last 24h she can only ask to leave; the organiser or captain decides
+  leaveReason     String?
   paidAmount      Int               @default(0) // online payment (fusion)
   creditUsed      Int               @default(0)
   attended        Boolean?

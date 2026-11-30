@@ -67,12 +67,14 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
         </div>
       )}
 
-      {b.offer && (
+      {b.offer && (member ? (
         <div className="offer" style={{ marginTop: 18 }}>
           <p className="label">{t.partnerOffer}</p>
-          {member ? <p style={{ fontSize: "1.15em" }}><strong>{b.offer}</strong></p> : <p className="meta">{t.businessMembersOnly} <a href="/app/membership">{t.becomeMember}</a></p>}
+          <p style={{ fontSize: "1.15em" }}><strong>{b.offer}</strong></p>
         </div>
-      )}
+      ) : (
+        <p className="meta" style={{ marginTop: 18 }}>♛ {t.businessOfferLocked} <a href="/app/membership">{t.becomeMember}</a></p>
+      ))}
 
       {b.description && <p style={{ marginTop: 18, whiteSpace: "pre-wrap" }}>{b.description}</p>}
 

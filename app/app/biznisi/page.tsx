@@ -39,7 +39,7 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
   const { t, locale } = await getT(user.locale);
   const member = isMember(user);
   const [list, mine] = await Promise.all([
-    prisma.memberBusiness.findMany({ where: { status: "APPROVED" }, include: { user: { select: { name: true } }, files: { where: { kind: { in: ["LOGO", "IMAGE"] } }, select: { id: true, kind: true }, orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "desc" } }),
+    prisma.memberBusiness.findMany({ where: { status: "APPROVED" }, include: { user: { select: { name: true } }, files: { where: { kind: { in: ["LOGO", "IMAGE", "POSTER"] } }, select: { id: true, kind: true }, orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "desc" } }),
     prisma.memberBusiness.findMany({ where: { userId: user.id, status: { in: ["PENDING", "APPROVED"] } }, orderBy: { createdAt: "asc" } }),
   ]);
   const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
@@ -67,13 +67,33 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
           {list.map((b) => {
             const site = safeUrl(b.website);
             const ig = b.instagram ? `https://instagram.com/${b.instagram}` : null;
+            const logo = b.files.find((f) => f.kind === "LOGO");
+            const photos = b.files.filter((f) => f.kind === "IMAGE");
+            const cover = b.files.find((f) => f.kind === "POSTER") ?? photos[0];
+            const thumbs = photos.filter((p) => p.id !== cover?.id).slice(0, 4);
             return (
               <div className="card partner" key={b.id}>
+                {cover && (
+                  <a href={`/app/biznisi/${b.id}`} style={{ display: "block", margin: "-4px -4px 0" }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/biznis-files/${cover.id}`} alt={b.name} loading="lazy" style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", borderRadius: 10, display: "block" }} />
+                  </a>
+                )}
+                {thumbs.length > 0 && (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+                    {thumbs.map((p) => (
+                      <a key={p.id} href={`/app/biznisi/${b.id}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={`/biznis-files/${p.id}`} alt="" loading="lazy" style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 6, display: "block" }} />
+                      </a>
+                    ))}
+                  </div>
+                )}
                 <div className="partner-head">
                   <span className="partner-logo">
-                    {(b.files.find((f) => f.kind === "LOGO") ?? b.files[0]) ? (
+                    {logo ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={`/biznis-files/${(b.files.find((f) => f.kind === "LOGO") ?? b.files[0]).id}`} alt="" loading="lazy" />
+                      <img src={`/biznis-files/${logo.id}`} alt="" loading="lazy" />
                     ) : (
                       <span aria-hidden="true">{b.name.slice(0, 1).toUpperCase()}</span>
                     )}
@@ -93,12 +113,14 @@ export default async function Businesses({ searchParams }: { searchParams: Promi
                   <a className="btn sm" href={`/app/biznisi/${b.id}`}>{t.businessMore} →</a>
                   {(b.userId === user.id || user.isOwner) && <a className="btn sm pink" href={`/app/biznisi/${b.id}/uredi`}>✎ {t.businessEdit}</a>}
                 </p>
-                {b.offer && (
+                {b.offer && (member ? (
                   <div className="offer">
                     <p className="label">{t.partnerOffer}</p>
-                    {member ? <p>{b.offer}</p> : <p className="meta">{t.businessMembersOnly}</p>}
+                    <p>{b.offer}</p>
                   </div>
-                )}
+                ) : (
+                  <p className="meta" style={{ margin: 0 }}>♛ {t.businessOfferLocked} <a href="/app/membership">{t.becomeMember}</a></p>
+                ))}
               </div>
             );
           })}

@@ -77,7 +77,6 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
       : await tx.reservation.create({ data: { ...data, eventId, userId } });
 
     if (status === "CONFIRMED") await handleReplacement(tx, event, now, out);
-    await tellOrganiser(tx, event, user, status === "CONFIRMED" ? "Нова пријава" : status === "WAITLIST" ? "На листа на чекање" : "Пријава, чека плаќање", now, out);
     return { reservationId: r.id, status, amountDue };
   });
   await flush(out);
@@ -177,8 +176,6 @@ export async function cancelReservation(db: Db, userId: string, eventId: string,
     });
     if (credit > 0) await tx.user.update({ where: { id: userId }, data: { creditBalance: { increment: credit } } });
     if (r.status !== "WAITLIST") await offerNext(tx, event, now, out);
-    const who = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-    await tellOrganiser(tx, event, who, late ? "Откажа доцна" : r.status === "WAITLIST" ? "Се тргна од листата на чекање" : "Откажа", now, out);
     return { late, debt, credit };
   });
   await flush(out);
@@ -337,20 +334,6 @@ export async function releaseEarlyWaitlists(db: Db, now = new Date()) {
     });
     await flush(out);
   }
-}
-
-/** An email to the organiser for every sign-up and cancellation (not for her own). */
-async function tellOrganiser(tx: Tx, event: Event, user: { name: string; email: string; isOwner: boolean; memberUntil: Date | null }, what: string, now: Date, out: Outbox) {
-  if (user.isOwner) return;
-  const [going, waiting] = await Promise.all([
-    tx.reservation.count({ where: { eventId: event.id, status: "CONFIRMED" } }),
-    tx.reservation.count({ where: { eventId: event.id, status: "WAITLIST" } }),
-  ]);
-  out.push({
-    to: await ownerEmailsFromDb(tx),
-    subject: `${what}: ${user.name} · ${event.title}`,
-    text: `${what}: ${user.name}${isMember(user, now) ? " (членка ♛)" : ""}, ${user.email}\n${event.title}, ${formatDateTime(event.startsAt, "mk")}\n\nДоаѓаат: ${going} / ${event.maxSpots}${waiting ? ` · на листа на чекање: ${waiting}` : ""}\n${appUrl(`/admin/events/${event.id}`)}`,
-  });
 }
 
 /** In the last 24 hours a girl asks to leave; the organiser and the captain get an email. */

@@ -173,6 +173,7 @@ model Event {
   publishedAt       DateTime?
   lockedAt          DateTime?
   lockedPriceNonMember Int?
+  earlyReleasedAt      DateTime? // the members-first 48h ended and the waiting non-members were let in
   lockedPriceMember    Int?
   minimumAlertSentAt   DateTime?
   captainAlertSentAt   DateTime?

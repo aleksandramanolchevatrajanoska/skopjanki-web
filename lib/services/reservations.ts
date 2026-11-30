@@ -39,7 +39,9 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
     const early = earlyAccessEnds(event);
     if (!member && isMembersOnly(event)) throw new AppError("MEMBERS_ONLY_EVENT");
     if (!member && !inTrial(user, now)) throw new AppError("TRIAL_OVER"); // the free month is over: time to become a member
-    if (!member && early && now < early) throw new AppError("MEMBERS_FIRST");
+    // During the members' first 48 hours, a non-member goes on the waiting list; when the window
+    // ends she gets a seat if there is one left (releaseEarlyWaitlists).
+    const earlyWait = !member && early != null && now < early;
 
     const existing = await tx.reservation.findUnique({ where: { eventId_userId: { eventId, userId } } });
     if (existing && existing.status !== "CANCELLED") throw new AppError("ALREADY_RESERVED");
@@ -50,7 +52,7 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
     let creditUsed = 0;
     let amountDue: number | undefined;
 
-    if (full) status = "WAITLIST";
+    if (full || earlyWait) status = "WAITLIST";
     else if (event.kind === "FUSION") {
       const price = fusionPrice(event, member);
       creditUsed = Math.min(user.creditBalance, price);
@@ -109,10 +111,13 @@ async function handleReplacement(tx: Tx, event: Event, now: Date, out: Outbox) {
 /** Gives free seats to the first girls on the waiting list (12 hours to confirm). */
 export async function offerNext(tx: Tx, event: Event, now: Date, out: Outbox) {
   if (event.status !== "APPROVED" || event.startsAt <= now) return;
+  // While the members' first 48 hours run, only members on the waiting list get a freed seat.
+  const early = earlyAccessEnds(event);
+  const membersOnlyNow = early != null && now < early;
   let free = event.maxSpots - (await seatsTaken(tx, event.id, now));
   while (free > 0) {
     const next = await tx.reservation.findFirst({
-      where: { eventId: event.id, status: "WAITLIST" },
+      where: { eventId: event.id, status: "WAITLIST", ...(membersOnlyNow ? { isMember: true } : {}) },
       orderBy: { createdAt: "asc" },
       include: { user: true },
     });
@@ -269,6 +274,58 @@ export async function expireStale(db: Db, now = new Date()) {
         }
       }
       await offerNext(tx, event, now, out);
+    });
+    await flush(out);
+  }
+}
+
+/**
+ * When the members' first 48 hours end, the girls waiting (non-members who joined during the window)
+ * get a seat in the order they joined, while seats last. Weekly terms: straight in. Fusion: an offer to pay.
+ * The rest stay on the waiting list and hear so. Runs once per event.
+ */
+export async function releaseEarlyWaitlists(db: Db, now = new Date()) {
+  const events = await db.event.findMany({
+    where: { status: "APPROVED", startsAt: { gt: now }, earlyReleasedAt: null, publishedAt: { not: null }, reservations: { some: { status: "WAITLIST" } } },
+  });
+  for (const e of events) {
+    const early = earlyAccessEnds(e);
+    if (!early || now < early) continue;
+    const out: Outbox = [];
+    await db.$transaction(async (tx) => {
+      await lockEventRow(tx, e.id);
+      const ev = await tx.event.findUniqueOrThrow({ where: { id: e.id } });
+      if (ev.earlyReleasedAt) return;
+      await tx.event.update({ where: { id: ev.id }, data: { earlyReleasedAt: now } });
+      if (ev.kind === "FUSION") {
+        await offerNext(tx, ev, now, out);
+        return;
+      }
+      let free = ev.maxSpots - (await seatsTaken(tx, ev.id, now));
+      const waiting = await tx.reservation.findMany({ where: { eventId: ev.id, status: "WAITLIST" }, orderBy: { createdAt: "asc" }, include: { user: true } });
+      const link = appUrl(`/app/events/${ev.id}`);
+      for (const r of waiting) {
+        const mk = r.user.locale !== "en";
+        if (free > 0) {
+          await tx.reservation.update({ where: { id: r.id }, data: { status: "CONFIRMED", isMember: isMember(r.user, now) } });
+          free--;
+          out.push({
+            to: r.user.email,
+            subject: mk ? `Влезе: ${ev.title}` : `You're in: ${ev.title}`,
+            text: mk
+              ? `Здраво ${r.user.name}! Имаше место, па сега си пријавена на „${ev.title}“, ${formatDateTime(ev.startsAt, "mk")}.\nАко не можеш да дојдеш, откажи навреме на страницата на настанот:\n${link}\n\nСкопјанки`
+              : `Hi ${r.user.name}! There was a seat, so you're now signed up for "${ev.title}", ${formatDateTime(ev.startsAt, "en")}.\nIf you can't come, cancel in time on the event page:\n${link}\n\nSkopjanki`,
+          });
+        } else {
+          out.push({
+            to: r.user.email,
+            subject: mk ? `Листа на чекање: ${ev.title}` : `Waiting list: ${ev.title}`,
+            text: mk
+              ? `Здраво ${r.user.name}! Членките ги пополнија местата на „${ev.title}“. Остануваш на листата на чекање: ако се ослободи место, ќе ти јавиме.\n${link}\n\nСкопјанки`
+              : `Hi ${r.user.name}! Members filled the seats for "${ev.title}". You stay on the waiting list: if a seat opens up, we'll let you know.\n${link}\n\nSkopjanki`,
+          });
+        }
+      }
     });
     await flush(out);
   }

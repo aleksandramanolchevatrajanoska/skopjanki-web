@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db, girl, hours, reset, T0, weekly } from "./helpers";
-import { reserve, cancelReservation, acceptOffer, confirmPayment, expireStale } from "@/lib/services/reservations";
+import { reserve, cancelReservation, acceptOffer, confirmPayment, expireStale, releaseEarlyWaitlists } from "@/lib/services/reservations";
 import { proposePlan, decidePlan, cancelEvent, createEvent } from "@/lib/services/events";
 import { applyCaptain, decideCaptain } from "@/lib/services/captains";
 import { saveAttendance, openDebts, markDebtPaid } from "@/lib/services/attendance";
@@ -29,14 +29,20 @@ describe("access", () => {
 });
 
 describe("members first, then everyone", () => {
-  it("non-members can book only 48h after publication", async () => {
+  it("non-members wait during the first 48h, then get a seat if there is one", async () => {
     const owner = await girl({ owner: true });
-    const e = await weekly(owner.id, {}, T0);
+    const e = await weekly(owner.id, { minSpots: 1, maxSpots: 2 }, T0);
     const member = await girl({ member: true });
-    const free = await girl();
-    expect(await code(reserve(db, member.id, e.id, hours(1)))).toBe("OK");
-    expect(await code(reserve(db, free.id, e.id, hours(47)))).toBe("MEMBERS_FIRST");
-    expect(await code(reserve(db, free.id, e.id, hours(48)))).toBe("OK");
+    const [a, b] = [await girl(), await girl()];
+    expect((await reserve(db, member.id, e.id, hours(1))).status).toBe("CONFIRMED");
+    expect((await reserve(db, a.id, e.id, hours(10))).status).toBe("WAITLIST");
+    expect((await reserve(db, b.id, e.id, hours(20))).status).toBe("WAITLIST");
+    await releaseEarlyWaitlists(db, hours(47));
+    expect((await db.reservation.findFirstOrThrow({ where: { userId: a.id } })).status).toBe("WAITLIST"); // not yet
+    await releaseEarlyWaitlists(db, hours(48));
+    const st = async (id: string) => (await db.reservation.findFirstOrThrow({ where: { userId: id, eventId: e.id } })).status;
+    expect(await st(a.id)).toBe("CONFIRMED"); // first in line gets the last seat
+    expect(await st(b.id)).toBe("WAITLIST"); // full: stays waiting
   });
 });
 

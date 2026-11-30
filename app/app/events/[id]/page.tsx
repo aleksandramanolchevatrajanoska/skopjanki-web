@@ -191,7 +191,9 @@ export default async function EventPage({ params, searchParams }: Params) {
   const mine = e.mine;
   const onlyMembers = isMembersOnly(e);
   const trialOver = !member && !inTrial(user, now);
-  const membersOnlyNow = !member && (onlyMembers || trialOver || (e.earlyUntil && now < e.earlyUntil));
+  const membersOnlyNow = !member && (onlyMembers || trialOver);
+  // Members-first 48h: a non-member can already join the waiting list.
+  const earlyWaitNow = !member && !membersOnlyNow && e.earlyUntil != null && now < e.earlyUntil;
   // Everything this page reads, fetched at the same time instead of one after another.
   const [myApp, people, guests, mayNote, notes, myDebts, photos, mayAddPhotos, partnerLogo, hasPoster, host, money] = await Promise.all([
     prisma.captainApplication.findUnique({ where: { eventId_userId: { eventId: id, userId: user.id } } }),
@@ -358,8 +360,14 @@ export default async function EventPage({ params, searchParams }: Params) {
                   <input type="hidden" name="eventId" value={e.id} />
                   {membersOnlyNow ? (
                     <>
-                      <p className="notice">{onlyMembers ? t.membersOnlyEventText : trialOver ? t.trialOver : `${t.membersFirstUntil} ${formatDateTime(e.earlyUntil!, locale)}.`}</p>
+                      <p className="notice">{onlyMembers ? t.membersOnlyEventText : t.trialOver}</p>
                       <a className="btn pink" href="/app/membership">{t.becomeMember}</a>
+                    </>
+                  ) : earlyWaitNow ? (
+                    <>
+                      <p className="notice">{t.membersFirstUntil} {formatDateTime(e.earlyUntil!, locale)}. {t.earlyWaitHint}</p>
+                      <button className="btn pink wide" type="submit">{t.joinWaitlist}</button>
+                      <p className="meta" style={{ marginTop: 8 }}>{t.earlyWaitSkip} <a href="/app/membership">{t.becomeMember}</a></p>
                     </>
                   ) : (
                     <button className="btn pink wide" type="submit">

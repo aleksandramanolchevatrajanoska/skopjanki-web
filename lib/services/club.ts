@@ -89,25 +89,20 @@ export function monthRange(month: string) {
   return { from: skopjeLocalToDate(`${month}-01T00:00`), to: skopjeLocalToDate(`${next}-01T00:00`) };
 }
 
-export const STAMP_PERIOD_DAYS = 30;
-
 /**
- * Her stamp period: 30 days from date to date, not the calendar month. For a member it follows her
- * membership (the period ends when a paid month ends); otherwise it counts from the day she joined.
- * `back` = 1 gives the period before.
+ * Stamp periods are the same for everyone: calendar months in Skopje, except that the first one
+ * (December 2026) starts on 30 November, so 30 Nov – 31 Dec, then January, February…
+ * `back` = 1 gives the period before. The girl argument is kept for callers and not used.
  */
-export function stampPeriod(u: { memberUntil: Date | null; approvedAt: Date | null; createdAt: Date }, now = new Date(), back = 0) {
-  const len = STAMP_PERIOD_DAYS * 86_400_000;
-  let from: number;
-  if (u.memberUntil && u.memberUntil > now) {
-    const k = Math.ceil((u.memberUntil.getTime() - now.getTime()) / len);
-    from = u.memberUntil.getTime() - k * len;
-  } else {
-    const anchor = (u.approvedAt ?? u.createdAt).getTime();
-    from = anchor + Math.max(0, Math.floor((now.getTime() - anchor) / len)) * len;
-  }
-  from -= back * len;
-  return { from: new Date(from), to: new Date(from + len) };
+export const STAMPS_START = "2026-11-30T00:00";
+export function stampPeriod(_u: unknown, now = new Date(), back = 0) {
+  let month = monthKey(now);
+  for (let i = 0; i < back; i++) month = prevMonthKey(month);
+  let { from, to } = monthRange(month);
+  const start = skopjeLocalToDate(STAMPS_START);
+  if (from.getTime() > start.getTime() && from.getTime() - start.getTime() < 3 * 86_400_000) from = start; // December 2026 takes in 30 Nov
+  if (to.getTime() > start.getTime() && from.getTime() < start.getTime()) to = start; // November 2026 ends on the 30th
+  return { from, to };
 }
 
 /** The events that give her a stamp in a period: past, on the list (or the captain), not marked absent. */

@@ -68,14 +68,14 @@ describe("captains", () => {
 });
 
 describe("stamp periods", () => {
-  it("run 30 days from date to date, following the membership", async () => {
+  it("30 Nov – 31 Dec 2026, then calendar months", async () => {
     const { stampPeriod } = await import("@/lib/services/club");
-    const now = new Date("2026-12-01T00:00:00Z");
-    const member = stampPeriod({ memberUntil: new Date("2026-12-15T10:00:00Z"), approvedAt: null, createdAt: now }, now);
-    expect(member.from.toISOString()).toBe("2026-11-15T10:00:00.000Z");
-    expect(member.to.toISOString()).toBe("2026-12-15T10:00:00.000Z");
-    const other = stampPeriod({ memberUntil: null, approvedAt: new Date("2026-11-20T00:00:00Z"), createdAt: now }, now);
-    expect(other.from.toISOString()).toBe("2026-11-20T00:00:00.000Z");
-    expect(stampPeriod({ memberUntil: null, approvedAt: new Date("2026-11-20T00:00:00Z"), createdAt: now }, now, 1).to.toISOString()).toBe("2026-11-20T00:00:00.000Z");
+    const dec = stampPeriod(null, new Date("2026-12-10T12:00:00Z"));
+    expect(dec.from.toISOString()).toBe("2026-11-29T23:00:00.000Z"); // 30 Nov 00:00 Skopje
+    expect(dec.to.toISOString()).toBe("2026-12-31T23:00:00.000Z"); // 1 Jan 00:00 Skopje
+    const jan = stampPeriod(null, new Date("2027-01-10T12:00:00Z"));
+    expect(jan.from.toISOString()).toBe("2026-12-31T23:00:00.000Z");
+    expect(jan.to.toISOString()).toBe("2027-01-31T23:00:00.000Z");
+    expect(stampPeriod(null, new Date("2027-01-10T12:00:00Z"), 1).from.toISOString()).toBe("2026-11-29T23:00:00.000Z");
   });
 });

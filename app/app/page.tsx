@@ -25,7 +25,8 @@ export default async function AppHome({ searchParams }: { searchParams: Promise<
   // Fusion events have their own page and never mix with the weekly ones.
   const kind: "fusion" | "weekly" = sp.kind === "fusion" ? "fusion" : "weekly";
   const kindWhere = kind === "fusion" ? { kind: "FUSION" as const } : { kind: { not: "FUSION" as const } };
-  const visible = { OR: [{ status: { in: ["APPROVED", "CANCELLED"] as ("APPROVED" | "CANCELLED")[] } }, { createdById: user.id }] };
+  // Cancelled events are not listed (their own page still says they were cancelled).
+  const visible = { OR: [{ status: "APPROVED" as const }, { createdById: user.id, status: { not: "CANCELLED" as const } }] };
   const cards = await loadEventCards(
     tab === "past" ? { AND: [visible, kindWhere, { startsAt: { lt: now } }] } : { AND: [visible, kindWhere, { startsAt: { gte: now } }] },
     user.id,

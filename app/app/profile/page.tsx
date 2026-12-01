@@ -72,7 +72,7 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
   const day = (d: Date) => new Intl.DateTimeFormat(locale === "mk" ? "mk-MK" : "en-GB", { day: "numeric", month: "short", timeZone: "Europe/Skopje" }).format(d);
   const span = (p: { from: Date; to: Date }) => `${day(p.from)} – ${day(new Date(p.to.getTime() - 1))}`;
   const [cards, debts, pts, stampEvents, lastMonthStamps] = await Promise.all([
-    loadEventCards({ startsAt: { gte: new Date() }, reservations: { some: { userId: user.id, status: { not: "CANCELLED" } } } }, user.id),
+    loadEventCards({ startsAt: { gte: new Date() }, status: { not: "CANCELLED" }, reservations: { some: { userId: user.id, status: { not: "CANCELLED" } } } }, user.id),
     openDebts(prisma, user.id),
     myPoints(prisma, user.id),
     loadStampEvents(prisma, user.id, period.from, period.to),

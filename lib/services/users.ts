@@ -1,3 +1,4 @@
+import { addMonths } from "../time";
 import { BACKGROUNDS } from "../i18n";
 import { appUrl } from "../email";
 import { isOwnerEmail } from "../membership";
@@ -172,7 +173,7 @@ export async function addGirl(
       });
   if (input.months > 0) {
     const base = u.memberUntil && u.memberUntil > now ? u.memberUntil : now;
-    await setMembership(db, u.id, new Date(base.getTime() + input.months * 30 * 86_400_000));
+    await setMembership(db, u.id, addMonths(base, input.months)); // same date, n months later
   }
   if (input.welcome) {
     await flush([{

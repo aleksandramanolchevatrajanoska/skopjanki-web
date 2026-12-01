@@ -2,7 +2,7 @@ import { requireOwner } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { attempt, int } from "@/lib/act";
 import { isMember, MEMBERSHIP_MKD } from "@/lib/membership";
-import { DAY } from "@/lib/time";
+import { addMonths } from "@/lib/time";
 import { addGirl, adminUpdateProfile, closeCancelRequest, decideUser, setMembership } from "@/lib/services/users";
 import { BACKGROUNDS, dicts } from "@/lib/i18n";
 import { str } from "@/lib/act";
@@ -29,7 +29,7 @@ async function membership(form: FormData) {
   await attempt("/admin/girls", async () => {
     const u = await prisma.user.findUniqueOrThrow({ where: { id } });
     const base = u.memberUntil && u.memberUntil > new Date() ? u.memberUntil : new Date();
-    await setMembership(prisma, id, months > 0 ? new Date(base.getTime() + months * 30 * DAY) : null);
+    await setMembership(prisma, id, months > 0 ? addMonths(base, months) : null); // to the same date next month
   });
 }
 

@@ -89,3 +89,12 @@ describe("member price typed in", () => {
     expect(pricesFor({ ...base, priceMember: null, memberDiscountPct: 30 }, 0, 0)).toEqual({ nonMember: 600, member: 420 });
   });
 });
+
+describe("membership month", () => {
+  it("runs to the same date next month", async () => {
+    const { addMonths } = await import("@/lib/time");
+    expect(addMonths(new Date("2026-12-01T10:00:00Z"), 1).toISOString()).toBe("2027-01-01T10:00:00.000Z");
+    expect(addMonths(new Date("2027-01-31T10:00:00Z"), 1).toISOString()).toBe("2027-02-28T10:00:00.000Z");
+    expect(addMonths(new Date("2026-11-15T10:00:00Z"), 3).toISOString()).toBe("2027-02-15T10:00:00.000Z");
+  });
+});

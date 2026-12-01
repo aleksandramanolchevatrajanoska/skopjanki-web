@@ -52,3 +52,14 @@ export function formatDateTime(d: Date, locale: string) {
     timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
   }).format(d);
 }
+
+/** The same date n months later (1 Dec → 1 Jan; 31 Jan → 28/29 Feb), keeping the time of day. */
+export function addMonths(d: Date, n: number) {
+  const r = new Date(d);
+  const day = r.getUTCDate();
+  r.setUTCDate(1);
+  r.setUTCMonth(r.getUTCMonth() + n);
+  const last = new Date(Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + 1, 0)).getUTCDate();
+  r.setUTCDate(Math.min(day, last));
+  return r;
+}

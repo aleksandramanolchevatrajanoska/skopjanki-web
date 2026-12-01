@@ -1,10 +1,10 @@
 import type { Event } from "@prisma/client";
 import { appUrl } from "../email";
-import { inTrial, isMember, isMembersOnly } from "../membership";
+import { isMember, isMembersOnly, TRIAL_EVENTS } from "../membership";
 import { hasPrice, pricesFor } from "../pricing";
 import { DAY, HOUR, formatDateTime } from "../time";
 import {
-  AppError, flush, lockEventRow, lockPrices, lockTime, earlyAccessEnds, seatsTaken, ownerEmailsFromDb,
+  AppError, flush, lockEventRow, lockPrices, lockTime, earlyAccessEnds, seatsTaken, ownerEmailsFromDb, trialEventsUsed,
   type Db, type Outbox, type Tx,
 } from "./common";
 
@@ -42,7 +42,7 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
     const member = isMember(user, now);
     const early = earlyAccessEnds(event);
     if (!member && isMembersOnly(event)) throw new AppError("MEMBERS_ONLY_EVENT");
-    if (!member && !inTrial(user, now)) throw new AppError("TRIAL_OVER"); // the free month is over: time to become a member
+    if (!member && (await trialEventsUsed(tx, userId)) >= TRIAL_EVENTS) throw new AppError("TRIAL_OVER"); // her 4 free events are used: time to become a member
     // During the members' first 48 hours, a non-member goes on the waiting list; when the window
     // ends she gets a seat if there is one left (releaseEarlyWaitlists).
     const earlyWait = !member && early != null && now < early;

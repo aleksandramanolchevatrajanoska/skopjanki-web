@@ -100,3 +100,13 @@ export async function tellOwner(db: Tx | Db, actor: { isOwner: boolean } | null,
   const to = await ownerEmailsFromDb(db);
   if (to.length) await sendMail({ to, subject, text });
 }
+
+/**
+ * How many of her 4 free events (without a membership) she has used: every event she is in as a
+ * non-member (signed up, offered a seat or paying), past or coming, unless she cancelled or was marked absent.
+ */
+export async function trialEventsUsed(db: Tx | Db, userId: string) {
+  return db.reservation.count({
+    where: { userId, isMember: false, status: { in: ["CONFIRMED", "OFFERED", "PENDING_PAYMENT"] }, OR: [{ attended: null }, { attended: true }] },
+  });
+}

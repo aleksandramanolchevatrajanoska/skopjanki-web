@@ -5,11 +5,11 @@ import { EventPreview } from "@/components/EventPreview";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
-import { inTrial, isMember, isMembersOnly } from "@/lib/membership";
+import { isMember, isMembersOnly, TRIAL_EVENTS } from "@/lib/membership";
 import { attempt, str } from "@/lib/act";
 import { fmtPrice, fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
 import { formatDateTime } from "@/lib/time";
-import { lockTime, AppError } from "@/lib/services/common";
+import { lockTime, AppError, trialEventsUsed } from "@/lib/services/common";
 import { reserve, cancelReservation, acceptOffer, changesLocked, requestLeave, decideLeave } from "@/lib/services/reservations";
 import { applyCaptain } from "@/lib/services/captains";
 import { saveAttendance, markDebtPaid } from "@/lib/services/attendance";
@@ -227,7 +227,7 @@ export default async function EventPage({ params, searchParams }: Params) {
   const locked = changesLocked(e, now);
   const mine = e.mine;
   const onlyMembers = isMembersOnly(e);
-  const trialOver = !member && !inTrial(user, now);
+  const trialOver = !member && !e.mine && (await trialEventsUsed(prisma, user.id)) >= TRIAL_EVENTS;
   const membersOnlyNow = !member && (onlyMembers || trialOver);
   // Members-first 48h: a non-member can already join the waiting list.
   const earlyWaitNow = !member && !membersOnlyNow && e.earlyUntil != null && now < e.earlyUntil;

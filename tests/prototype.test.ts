@@ -788,20 +788,19 @@ describe("free events", () => {
   });
 });
 
-describe("trial month", () => {
-  it("a non-member can sign up during her first month after approval, then must become a member", async () => {
-    const { reserve } = await import("@/lib/services/reservations");
+describe("4 free events", () => {
+  it("a non-member can come to 4 events, then must become a member", async () => {
+    const { reserve, cancelReservation } = await import("@/lib/services/reservations");
     const owner = await girl({ owner: true });
     const g = await girl();
     const m = await girl({ member: true });
-    const ev = await weekly(owner.id, { startsAt: new Date(T0.getTime() + 40 * 86400_000), maxSpots: 20 });
     const open = new Date(T0.getTime() + 3 * 86400_000);
-    await db.user.update({ where: { id: g.id }, data: { approvedAt: new Date(T0.getTime() - 10 * 86400_000) } });
-    expect(await code(reserve(db, g.id, ev.id, open))).toBe("OK");
-    await db.reservation.deleteMany({ where: { userId: g.id } });
-    await db.user.update({ where: { id: g.id }, data: { approvedAt: new Date(T0.getTime() - 40 * 86400_000) } });
-    expect(await code(reserve(db, g.id, ev.id, open))).toBe("TRIAL_OVER");
-    await db.user.update({ where: { id: m.id }, data: { approvedAt: new Date(T0.getTime() - 400 * 86400_000) } });
-    expect(await code(reserve(db, m.id, ev.id, open))).toBe("OK");
+    const evs = [];
+    for (let i = 0; i < 6; i++) evs.push(await weekly(owner.id, { title: `Term ${i}`, startsAt: new Date(T0.getTime() + (10 + i) * 86400_000), maxSpots: 20 }));
+    for (let i = 0; i < 4; i++) expect(await code(reserve(db, g.id, evs[i].id, open))).toBe("OK");
+    expect(await code(reserve(db, g.id, evs[4].id, open))).toBe("TRIAL_OVER");
+    await cancelReservation(db, g.id, evs[3].id, open); // a cancelled one does not count
+    expect(await code(reserve(db, g.id, evs[4].id, open))).toBe("OK");
+    expect(await code(reserve(db, m.id, evs[5].id, open))).toBe("OK"); // members: no limit
   });
 });

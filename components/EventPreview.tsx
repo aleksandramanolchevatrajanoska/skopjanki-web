@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
 import { isMembersOnly } from "@/lib/membership";
-import { fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
+import { fmtPrice, isFree, loadEventCards, posterUrl } from "@/lib/views";
 import { formatDateTime } from "@/lib/time";
 
 /**
@@ -43,7 +43,7 @@ export async function EventPreview({ id, pending }: { id: string; pending: boole
         <p className="meta" style={{ margin: 0 }}>{e.confirmed} / {e.maxSpots} {t.going}</p>
         {e.range ? (
           <p style={{ margin: 0 }}>
-            {isFree(e.range) ? <strong>{t.freeEvent}</strong> : <>{t.nonMember}: <strong>{fmtRange(e.range.nonMember)} MKD</strong> · ♛ {t.member}: <strong>{fmtRange(e.range.member)} MKD</strong></>}
+            {isFree(e.range) ? <strong>{t.freeEvent}</strong> : <>{t.nonMember}: <strong>{fmtPrice(e.range.nonMember, t.freeWord)}</strong> · ♛ {t.member}: <strong>{fmtPrice(e.range.member, t.freeWord)}</strong></>}
           </p>
         ) : (
           <p className="meta" style={{ margin: 0 }}>{t.priceSoon}</p>

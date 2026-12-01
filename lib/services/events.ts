@@ -111,7 +111,8 @@ function data(i: EventInput) {
 export const DEFAULT_MEMBER_DISCOUNT = 20;
 
 /** Members' discount on an event with no partner. */
-export const NO_PARTNER_MEMBER_DISCOUNT = 10;
+/** Without a partner, members pay the price entered (unless a member price is typed in). */
+export const NO_PARTNER_MEMBER_DISCOUNT = 0;
 
 /**
  * Members' discount: at a partner, the partner's own (or 20 % when it has none);

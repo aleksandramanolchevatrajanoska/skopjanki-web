@@ -79,3 +79,13 @@ describe("stamp periods", () => {
     expect(stampPeriod(null, new Date("2027-01-10T12:00:00Z"), 1).from.toISOString()).toBe("2026-11-29T23:00:00.000Z");
   });
 });
+
+describe("member price typed in", () => {
+  it("0 means free for members; empty without a partner means the same price", async () => {
+    const { pricesFor } = await import("@/lib/pricing");
+    const base = { kind: "WEEKLY", pricingMode: "PER_PERSON", totalCost: null, priceNonMember: 600, minSpots: 1, maxSpots: 8 } as const;
+    expect(pricesFor({ ...base, priceMember: 0, memberDiscountPct: 20 }, 0, 0)).toEqual({ nonMember: 600, member: 0 });
+    expect(pricesFor({ ...base, priceMember: null, memberDiscountPct: 0 }, 0, 0)).toEqual({ nonMember: 600, member: 600 });
+    expect(pricesFor({ ...base, priceMember: null, memberDiscountPct: 30 }, 0, 0)).toEqual({ nonMember: 600, member: 420 });
+  });
+});

@@ -73,3 +73,8 @@ export function fmtRange(r: [number, number]) {
 export function isFree(r: { nonMember: [number, number]; member: [number, number] } | null) {
   return Boolean(r && r.nonMember[1] === 0 && r.member[1] === 0);
 }
+
+/** "500 MKD", "400–500 MKD", or the word for free when it costs nothing. */
+export function fmtPrice(r: [number, number], free: string) {
+  return r[1] === 0 ? free : `${fmtRange(r)} MKD`;
+}

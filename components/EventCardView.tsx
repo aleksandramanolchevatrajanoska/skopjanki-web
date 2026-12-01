@@ -1,7 +1,7 @@
 import { isMembersOnly } from "@/lib/membership";
 import { canHaveCaptain } from "@/lib/pricing";
 import type { EventCard } from "@/lib/views";
-import { fmtRange, isFree } from "@/lib/views";
+import { fmtPrice, isFree } from "@/lib/views";
 import { dicts, type Locale } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/time";
 
@@ -46,8 +46,8 @@ export function EventCardView({ e, locale, member }: { e: EventCard; locale: Loc
             <strong>{t.freeEvent}</strong>
           ) : (
             <>
-              <strong>{fmtRange(member ? e.range.member : e.range.nonMember)} MKD</strong>{" "}
-              <span className="meta">{member ? t.member : t.nonMember}{!member ? ` · ${t.member}: ${fmtRange(e.range.member)}` : ""}</span>
+              <strong>{fmtPrice(member ? e.range.member : e.range.nonMember, t.freeWord)}</strong>{" "}
+              <span className="meta">{member ? t.member : t.nonMember}{!member ? ` · ${t.member}: ${fmtPrice(e.range.member, t.freeWord)}` : ""}</span>
             </>
           )}
         </p>

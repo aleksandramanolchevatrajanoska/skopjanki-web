@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
 import { inTrial, isMember, isMembersOnly } from "@/lib/membership";
 import { attempt, str } from "@/lib/act";
-import { fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
+import { fmtPrice, fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
 import { formatDateTime } from "@/lib/time";
 import { lockTime, AppError } from "@/lib/services/common";
 import { reserve, cancelReservation, acceptOffer, changesLocked, requestLeave, decideLeave } from "@/lib/services/reservations";
@@ -367,9 +367,9 @@ export default async function EventPage({ params, searchParams }: Params) {
           {e.range && (
             <div>
               <p className="label">{e.lockedAt ? t.priceLocked : t.price}</p>
-              <p className="price">{isFree(e.range) ? t.freeEvent : <>{fmtRange(myPrice!)} <small className="meta">MKD</small></>}</p>
+              <p className="price">{isFree(e.range) ? t.freeEvent : myPrice![1] === 0 ? t.freeWord : <>{fmtRange(myPrice!)} <small className="meta">MKD</small></>}</p>
               <p className="meta">
-                {isFree(e.range) ? t.freeEventHint : `${t.nonMember}: ${fmtRange(e.range.nonMember)} · ${t.member}: ${fmtRange(e.range.member)}`}
+                {isFree(e.range) ? t.freeEventHint : `${t.nonMember}: ${fmtPrice(e.range.nonMember, t.freeWord)} · ${t.member}: ${fmtPrice(e.range.member, t.freeWord)}`}
               </p>
               <p className="meta">
                 {e.kind === "FUSION" ? "Stripe" : t.priceCash}
@@ -377,7 +377,7 @@ export default async function EventPage({ params, searchParams }: Params) {
               </p>
               {captainFreeNow && <p className="meta">♛ {t.captainPaysNothing}</p>}
               {!member && !captainFreeNow && !isFree(e.range) ? (
-                <p className="meta">♛ {t.asMemberYouPay} <strong>{fmtRange(e.range.member)} MKD</strong> · <a href="/app/membership">{t.becomeMember}</a></p>
+                <p className="meta">♛ {t.asMemberYouPay} <strong>{fmtPrice(e.range.member, t.freeWord)}</strong> · <a href="/app/membership">{t.becomeMember}</a></p>
               ) : null}
               {e.kind !== "FUSION" && owed > 0 && (
                 <p className="notice">{t.yourDebt}: <strong>{owed} MKD</strong></p>

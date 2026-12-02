@@ -56,6 +56,14 @@ export function normalizeEventInput<T extends EventInput>(i: T, now = new Date()
   const out = { ...i };
   if (out.kind === "FUSION") out.pricingMode = "ONLINE";
   else if (out.pricingMode === "ONLINE") out.pricingMode = "PER_PERSON"; // e.g. a fusion event turned into a weekly one
+  // The prices that were typed decide the mode: prices per girl without a court total mean "price per girl",
+  // a court total without prices per girl means "shared court price".
+  if (out.kind !== "FUSION") {
+    const perGirl = out.priceNonMember != null || out.priceMember != null;
+    const total = out.totalCost != null && out.totalCost > 0;
+    if (out.pricingMode === "SPLIT" && !total && perGirl) out.pricingMode = "PER_PERSON";
+    else if (out.pricingMode === "PER_PERSON" && total && !perGirl) out.pricingMode = "SPLIT";
+  }
   if (out.startsAt < now) {
     const missing = out.pricingMode === "SPLIT" ? !(out.totalCost && out.totalCost > 0) : out.priceNonMember == null;
     if (missing) {

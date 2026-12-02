@@ -98,3 +98,13 @@ describe("membership month", () => {
     expect(addMonths(new Date("2026-11-15T10:00:00Z"), 3).toISOString()).toBe("2027-02-15T10:00:00.000Z");
   });
 });
+
+describe("pricing mode from what was typed", () => {
+  it("prices per girl without a court total become price per girl", async () => {
+    const { normalizeEventInput } = await import("@/lib/services/events");
+    const base = { kind: "WEEKLY" as const, title: "x", startsAt: new Date(Date.now() + 86400_000), minSpots: 1, maxSpots: 8 };
+    expect(normalizeEventInput({ ...base, pricingMode: "SPLIT", totalCost: null, priceNonMember: 300, priceMember: 0 }).pricingMode).toBe("PER_PERSON");
+    expect(normalizeEventInput({ ...base, pricingMode: "PER_PERSON", totalCost: 2400, priceNonMember: null, priceMember: null }).pricingMode).toBe("SPLIT");
+    expect(normalizeEventInput({ ...base, pricingMode: "SPLIT", totalCost: 2400, priceNonMember: null }).pricingMode).toBe("SPLIT");
+  });
+});

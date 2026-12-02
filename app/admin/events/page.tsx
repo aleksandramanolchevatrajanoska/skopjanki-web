@@ -1,3 +1,4 @@
+import { businessOptions } from "@/lib/services/businesses";
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -162,7 +163,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
       <p className="meta">After you publish, the event page opens and you can upload its poster there.</p>
       <p className="meta">Weekly terms: venue cost shared (members pay 20% less, captain free) or a fixed price per girl. Fusion: fixed member / non-member price, paid online.</p>
       <form action={create} className="card" style={{ marginTop: 12, maxWidth: 720 }}>
-        <EventFields locale="en" partners={partners} owner />
+        <EventFields locale="en" partners={partners} businesses={await businessOptions()} owner />
         <p style={{ marginTop: 16 }}><button className="btn pink" type="submit">Publish</button></p>
       </form>
     </>

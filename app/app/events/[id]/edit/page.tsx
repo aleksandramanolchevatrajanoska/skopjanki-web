@@ -1,3 +1,4 @@
+import { businessOptions } from "@/lib/services/businesses";
 import { notFound, redirect } from "next/navigation";
 import { requireApproved } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -57,7 +58,7 @@ export default async function EditEvent({ params, searchParams }: { params: Prom
       <form action={save} className="card" style={{ marginTop: 16 }}>
         <input type="hidden" name="id" value={id} />
         {!user.isOwner && <input type="hidden" name="kind" value={e.kind} />}
-        <EventFields locale={locale} partners={partners} e={e} owner={user.isOwner} />
+        <EventFields locale={locale} partners={partners} businesses={await businessOptions()} e={e} owner={user.isOwner} />
         <p style={{ marginTop: 16 }}><button className="btn pink" type="submit">{t.save}</button></p>
       </form>
     </div>

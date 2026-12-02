@@ -126,3 +126,9 @@ export async function checkMembership(db: Db, actorId: string, query: string, no
   const found = await db.user.findMany({ where: { ...where, status: "APPROVED" }, select: { name: true, memberUntil: true, isOwner: true }, take: 5, orderBy: { name: "asc" } });
   return found.map((u) => ({ name: u.name, member: isMember(u, now) }));
 }
+
+/** Approved members' businesses, to pick as an event's partner. */
+export async function businessOptions() {
+  const { prisma } = await import("../db");
+  return prisma.memberBusiness.findMany({ where: { status: "APPROVED" }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+}

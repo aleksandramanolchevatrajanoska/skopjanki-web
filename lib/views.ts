@@ -5,6 +5,7 @@ import { earlyAccessEnds, payingCounts } from "./services/common";
 
 export type EventCard = Event & {
   partner: Partner | null;
+  business: { id: string; name: string; category: string } | null;
   captain: User | null;
   confirmed: number;
   waiting: number;
@@ -37,6 +38,7 @@ export async function loadEventCards(where: Prisma.EventWhereInput, userId: stri
     orderBy: { startsAt: order },
     include: {
       partner: true,
+      business: { select: { id: true, name: true, category: true } },
       captain: true,
       reservations: true,
       poster: { select: { eventId: true, updatedAt: true } },

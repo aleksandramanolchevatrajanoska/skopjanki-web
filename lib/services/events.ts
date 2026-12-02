@@ -34,6 +34,7 @@ export type EventInput = {
   instagramUrl?: string | null;
   videoUrls?: string[];
   partnerId?: string | null;
+  businessId?: string | null;
   place?: string | null;
   startsAt: Date;
   minSpots: number;
@@ -90,6 +91,7 @@ function data(i: EventInput) {
     videoUrls: cleanVideoLinks(i.videoUrls ?? []),
     agenda: i.agenda && i.agenda.length ? i.agenda.slice(0, 12) : Prisma.DbNull,
     partnerId: i.partnerId || null,
+    businessId: i.partnerId ? null : i.businessId || null,
     place: i.place?.trim() || null,
     startsAt: i.startsAt,
     weekKey: weekKey(i.startsAt),

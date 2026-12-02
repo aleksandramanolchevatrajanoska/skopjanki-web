@@ -6,7 +6,7 @@ import { skopjeLocalToDate } from "@/lib/time";
 import { parseAgenda, type EventInput } from "@/lib/services/events";
 import type { EventKind, PricingMode } from "@prisma/client";
 
-export function EventFields({ locale, partners, e, owner }: { locale: Locale; partners: Partner[]; e?: Event; owner: boolean }) {
+export function EventFields({ locale, partners, businesses = [], e, owner }: { locale: Locale; partners: Partner[]; businesses?: { id: string; name: string }[]; e?: Event; owner: boolean }) {
   const t = dicts[locale];
   return (
     <>
@@ -29,9 +29,16 @@ export function EventFields({ locale, partners, e, owner }: { locale: Locale; pa
       <div className="two">
         <div>
           <label htmlFor="partnerId">{t.partner}</label>
-          <select id="partnerId" name="partnerId" defaultValue={e?.partnerId ?? ""}>
+          <select id="partnerId" name="partnerId" defaultValue={e?.partnerId ?? (e?.businessId ? `biz:${e.businessId}` : "")}>
             <option value="">{t.noPartner}</option>
-            {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <optgroup label={t.partners}>
+              {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </optgroup>
+            {businesses.length > 0 && (
+              <optgroup label={t.businessesTitle}>
+                {businesses.map((b) => <option key={b.id} value={`biz:${b.id}`}>{b.name}</option>)}
+              </optgroup>
+            )}
           </select>
         </div>
         <div><label htmlFor="place">{t.place}</label><input id="place" name="place" defaultValue={e?.place ?? ""} /></div>
@@ -102,7 +109,9 @@ export function readEventForm(form: FormData): EventInput {
     agenda: parseAgenda(str(form.get("agenda"))),
     instagramUrl: str(form.get("instagramUrl")) || null,
     videoUrls: str(form.get("videoUrls")).split(/\s+/).filter(Boolean),
-    partnerId: str(form.get("partnerId")) || null,
+    // One list holds the partners and the members' businesses ("biz:<id>").
+    partnerId: str(form.get("partnerId")).startsWith("biz:") ? null : str(form.get("partnerId")) || null,
+    businessId: str(form.get("partnerId")).startsWith("biz:") ? str(form.get("partnerId")).slice(4) : null,
     place: str(form.get("place")),
     startsAt: local ? skopjeLocalToDate(local) : new Date(NaN),
     minSpots: int(form.get("minSpots")) ?? 1,

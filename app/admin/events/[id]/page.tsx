@@ -1,3 +1,4 @@
+import { businessOptions } from "@/lib/services/businesses";
 import { notFound, redirect } from "next/navigation";
 import { requireOwner } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -193,7 +194,7 @@ export default async function AdminEvent({ params, searchParams }: { params: Pro
           )}
           <form action={save} className="card" style={{ maxWidth: 720 }}>
             <input type="hidden" name="id" value={e.id} />
-            <EventFields locale="en" partners={partners} e={e} owner />
+            <EventFields locale="en" partners={partners} businesses={await businessOptions()} e={e} owner />
             <p className="meta" style={{ marginTop: 8 }}>Saving unlocks the fixed price; it is fixed again automatically 48 hours before.</p>
             <p style={{ marginTop: 12 }}><button className="btn" type="submit">Save</button></p>
           </form>

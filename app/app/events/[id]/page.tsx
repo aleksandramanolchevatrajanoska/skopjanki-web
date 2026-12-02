@@ -281,7 +281,7 @@ export default async function EventPage({ params, searchParams }: Params) {
   const myPrice: [number, number] | null = e.range ? (captainFreeNow ? [0, 0] : mine?.isMember ?? member ? e.range.member : e.range.nonMember) : null;
   // The place typed on the event wins; the partner's address is only the fallback.
   const ownPlace = e.place?.trim() || null;
-  const placeText = ownPlace ?? [e.partner?.name, e.partner?.address].filter(Boolean).join(", ");
+  const placeText = ownPlace ?? ([e.partner?.name, e.partner?.address].filter(Boolean).join(", ") || e.business?.name || "");
   const mapsHref = ownPlace ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ownPlace)}` : e.partner?.mapsUrl ?? null;
   const calUrl = googleCalendarUrl({ ...e, place: placeText }, appUrl(`/app/events/${e.id}`));
   const img = hasPoster
@@ -345,14 +345,15 @@ export default async function EventPage({ params, searchParams }: Params) {
         <aside className="card stack ev-side">
           <div className="ev-facts">
             <p><span className="ev-ic" aria-hidden="true">◷</span>{formatDateTime(e.startsAt, locale)}</p>
-            {(e.partner || e.place) && (
+            {(e.partner || e.place || e.business) && (
               <p>
                 <span className="ev-ic" aria-hidden="true">⌖</span>
                 <span>
-                  {ownPlace ?? e.partner?.name}
+                  {ownPlace ?? e.partner?.name ?? e.business?.name}
                   {!ownPlace && e.partner?.address && <span className="meta"> · {e.partner.address}</span>}
                   {mapsHref && <> · <a href={mapsHref} target="_blank" rel="noopener noreferrer">Maps</a></>}
                   {ownPlace && e.partner && <><br /><span className="meta">{t.withPartner} {e.partner.name}</span></>}
+                  {e.business && <><br /><span className="meta">{t.memberBusinessLabel} <a href={`/app/biznisi/${e.business.id}`}>{e.business.name}</a></span></>}
                 </span>
               </p>
             )}

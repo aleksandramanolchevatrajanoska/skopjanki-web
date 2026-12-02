@@ -1,3 +1,4 @@
+import { businessOptions } from "@/lib/services/businesses";
 import { redirect } from "next/navigation";
 import { requireApproved } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -57,7 +58,7 @@ export default async function Propose({ searchParams }: { searchParams: Promise<
             <span><strong>{t.proposeWorkshopOpt}</strong><span className="meta" style={{ display: "block" }}>{t.proposeWorkshopOptHint.replace("{pct}", String(pct))}</span></span>
           </label>
         </fieldset>
-        <EventFields locale={locale} partners={partners} owner={false} />
+        <EventFields locale={locale} partners={partners} businesses={await businessOptions()} owner={false} />
         <div style={{ marginTop: 16 }}>
           <ShrinkingImageInput name="poster" required label={t.planPhoto} hint={t.planPhotoHint} failed={t.errors.PHOTO_TYPE} />
         </div>

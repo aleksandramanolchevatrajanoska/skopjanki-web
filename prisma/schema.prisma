@@ -157,6 +157,8 @@ model Event {
   instagramUrl      String? // the event's Instagram post or reel ("See it on Instagram")
   videoUrls         String[]    @default([]) // Instagram reels, YouTube or TikTok links, shown in the carousel
   partnerId         String?
+  businessId        String? // or a member's small business as the partner
+  business          MemberBusiness? @relation(fields: [businessId], references: [id], onDelete: SetNull)
   partner           Partner?    @relation(fields: [partnerId], references: [id])
   place             String?
   startsAt          DateTime
@@ -442,6 +444,7 @@ model MemberBusiness {
   links       String[] @default([]) // extra links: menu, booking, TikTok…
   createdAt   DateTime @default(now())
   files       BusinessFile[]
+  events      Event[]
 
   @@index([status])
 }

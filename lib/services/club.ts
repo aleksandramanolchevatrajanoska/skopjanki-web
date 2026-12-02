@@ -393,3 +393,32 @@ export function matchesQuery(text: string, query: string) {
   const hay = foldText(text);
   return words.every((w) => hay.includes(w));
 }
+
+/**
+ * Tells the organiser once per stamp period when a girl reaches 3 stamps (time for her surprise).
+ * Runs with the daily checks; a Setting row per girl and period makes sure it is sent only once.
+ */
+export async function notifyStampWinners(db: Db, now = new Date()) {
+  const period = stampPeriod(null, now);
+  const rows = await db.reservation.groupBy({
+    by: ["userId"],
+    where: {
+      status: "CONFIRMED",
+      OR: [{ attended: null }, { attended: true }],
+      event: { status: { not: "CANCELLED" }, startsAt: { gte: period.from, lt: now } },
+      user: { isOwner: false },
+    },
+    _count: { _all: true },
+  });
+  const candidates = rows.filter((r) => r._count._all >= STAMPS_FOR_SURPRISE).map((r) => r.userId);
+  const label = period.from.toISOString().slice(0, 10);
+  for (const userId of candidates) {
+    const key = `stamps3:${label}:${userId}`;
+    if (await db.setting.findUnique({ where: { key } })) continue;
+    const [user, events] = await Promise.all([db.user.findUnique({ where: { id: userId } }), stampEvents(db, userId, period.from, period.to, now)]);
+    if (!user || events.length < STAMPS_FOR_SURPRISE) continue;
+    await db.setting.create({ data: { key, value: now.toISOString() } });
+    await tellOwner(db, null, `♛ ${user.name} собра ${STAMPS_FOR_SURPRISE} печатчиња`,
+      `${user.name} (${user.email}) собра ${events.length} печатчиња овој месец. Време е за нејзиното изненадување 🎁\n\nНастани:\n${events.map((e) => `• ${e.title}, ${e.startsAt.toLocaleDateString("mk-MK", { timeZone: "Europe/Skopje" })}`).join("\n")}\n\n${appUrl("/admin/girls")}`);
+  }
+}

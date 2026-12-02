@@ -5,11 +5,13 @@ import { DAY, HOUR, formatDateTime } from "../time";
 import { flush, lockPrices, lockTime, ownerEmailsFromDb, type Db, type Outbox } from "./common";
 import { partnerListMail } from "./notifications";
 import { expireStale, releaseEarlyWaitlists } from "./reservations";
+import { notifyStampWinners } from "./club";
 
 /** Runs every ~15 minutes (Vercel Cron → /api/cron). Safe to run any number of times. */
 export async function runLifecycle(db: Db, now = new Date()) {
   await expireStale(db, now);
   await releaseEarlyWaitlists(db, now);
+  await notifyStampWinners(db, now);
 
   // The weekly letter is no longer sent by itself: the organiser sends it from Admin → Weekly.
 

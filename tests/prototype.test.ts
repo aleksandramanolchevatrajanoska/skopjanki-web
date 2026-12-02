@@ -804,3 +804,21 @@ describe("4 free events", () => {
     expect(await code(reserve(db, m.id, evs[5].id, open))).toBe("OK"); // members: no limit
   });
 });
+
+describe("3 stamps", () => {
+  it("the organiser hears once when a girl collects 3 stamps in the month", async () => {
+    const { notifyStampWinners } = await import("@/lib/services/club");
+    const owner = await girl({ owner: true });
+    const a = await girl();
+    for (const day of [5, 10, 15]) {
+      const ev = await weekly(owner.id, { title: `Term ${day}`, startsAt: new Date(`2026-12-${String(day).padStart(2, "0")}T18:00:00Z`) });
+      await db.reservation.create({ data: { eventId: ev.id, userId: a.id, status: "CONFIRMED", isMember: false } });
+    }
+    const now = new Date("2026-12-20T12:00:00Z");
+    await notifyStampWinners(db, now);
+    await notifyStampWinners(db, now);
+    const mails = await db.emailLog.findMany({ where: { subject: { contains: "печатчиња" } } });
+    expect(mails).toHaveLength(1);
+    expect(mails[0].to).toContain(owner.email);
+  });
+});

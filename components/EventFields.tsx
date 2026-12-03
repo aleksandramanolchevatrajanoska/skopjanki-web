@@ -68,6 +68,16 @@ export function EventFields({ locale, partners, businesses = [], e, owner }: { l
               <input type="checkbox" name="dateTba" defaultChecked={Boolean(e && isDateTba(e.startsAt))} /> {t.dateTbaLabel}
             </label>
           )}
+          {owner && (
+            <details style={{ marginTop: 6 }} open={Boolean(e?.dateOptions?.length)}>
+              <summary className="meta">{t.dateOptionsLabel}</summary>
+              <p className="meta" style={{ margin: "4px 0" }}>{t.dateOptionsHint}</p>
+              {[0, 1, 2, 3].map((n) => (
+                <input key={n} name={`dateOption${n}`} type="datetime-local" aria-label={`${t.dateOptionsLabel} ${n + 1}`} style={{ marginTop: 4 }}
+                  defaultValue={e?.dateOptions?.[n] ? dateToSkopjeLocal(e.dateOptions[n]) : ""} />
+              ))}
+            </details>
+          )}
         </div>
         <div><label htmlFor="minSpots">{t.minSpots}</label><input id="minSpots" name="minSpots" type="number" min={1} defaultValue={e?.minSpots ?? 4} /></div>
         <div><label htmlFor="maxSpots">{t.maxSpots}</label><input id="maxSpots" name="maxSpots" type="number" min={1} defaultValue={e?.maxSpots ?? 12} /></div>
@@ -120,6 +130,10 @@ export function readEventForm(form: FormData): EventInput {
     place: str(form.get("place")),
     // "Date soon, stay tuned" wins over a typed date until it is unticked.
     startsAt: form.get("dateTba") === "on" ? DATE_TBA : local ? skopjeLocalToDate(local) : new Date(NaN),
+    // Only the organiser's form has the date options; a form without them keeps the event's own.
+    dateOptions: form.has("dateOption0")
+      ? [0, 1, 2, 3].map((n) => str(form.get(`dateOption${n}`))).filter(Boolean).map((v) => skopjeLocalToDate(v))
+      : undefined,
     minSpots: int(form.get("minSpots")) ?? 1,
     maxSpots: int(form.get("maxSpots")) ?? 20,
     durationMin: int(form.get("durationMin")),

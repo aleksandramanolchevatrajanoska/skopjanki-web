@@ -90,6 +90,7 @@ model User {
   guestsAdded         EventGuest[]
   businesses          MemberBusiness[]
   eventNotes          EventNote[]
+  dateVotes           DateVote[]
   quote               Quote?
   address             Address?
 }
@@ -162,6 +163,7 @@ model Event {
   partner           Partner?    @relation(fields: [partnerId], references: [id])
   place             String?
   startsAt          DateTime
+  dateOptions       DateTime[]  @default([]) // "Date soon": the dates members vote on before the organiser picks one
   weekKey           String // ISO week of startsAt in Europe/Skopje, e.g. 2026-W48
   minSpots          Int         @default(1)
   maxSpots          Int
@@ -194,6 +196,7 @@ model Event {
   photos              Photo[]
   guests              EventGuest[]
   notes               EventNote[]
+  dateVotes           DateVote[]
 
   @@index([startsAt])
 }
@@ -461,4 +464,17 @@ model BusinessFile {
   createdAt  DateTime       @default(now())
 
   @@index([businessId])
+}
+
+/** A member says which of the proposed dates suit her (several allowed). */
+model DateVote {
+  id        String   @id @default(cuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  option    DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([eventId, userId, option])
 }

@@ -12,21 +12,31 @@ export async function sendMail(mail: Mail): Promise<void> {
   const key = process.env.RESEND_API_KEY;
   let sent = false;
   if (key) {
+    const one = (address: string) => ({
+      from: process.env.EMAIL_FROM ?? "Skopjanki <hello@skopjanki.mk>",
+      to: [address],
+      subject: mail.subject,
+      text: mail.text,
+      ...(mail.html ? { html: mail.html } : {}),
+    });
     try {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from: process.env.EMAIL_FROM ?? "Skopjanki <hello@skopjanki.mk>",
-          to,
-          subject: mail.subject,
-          text: mail.text,
-          ...(mail.html ? { html: mail.html } : {}),
-        }),
-      });
-      sent = res.ok;
-      if (!res.ok) console.error("Email failed", res.status, await res.text());
+      // Every girl gets her own copy, so nobody sees the others' email addresses.
+      // Several recipients go out through Resend's batch endpoint, at most 100 per request.
+      sent = true;
+      for (let i = 0; i < to.length; i += 100) {
+        const chunk = to.slice(i, i + 100);
+        const res = await fetch(chunk.length === 1 ? "https://api.resend.com/emails" : "https://api.resend.com/emails/batch", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify(chunk.length === 1 ? one(chunk[0]) : chunk.map(one)),
+        });
+        if (!res.ok) {
+          sent = false;
+          console.error("Email failed", res.status, await res.text());
+        }
+      }
     } catch (e) {
+      sent = false;
       console.error("Email failed", e);
     }
   }

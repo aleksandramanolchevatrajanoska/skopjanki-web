@@ -37,6 +37,8 @@ export type EventInput = {
   businessId?: string | null;
   place?: string | null;
   startsAt: Date;
+  /** "Date soon": the dates members vote on. Undefined keeps what the event has. */
+  dateOptions?: Date[];
   minSpots: number;
   maxSpots: number;
   durationMin?: number | null;
@@ -103,6 +105,7 @@ function data(i: EventInput) {
     place: i.place?.trim() || null,
     startsAt: i.startsAt,
     weekKey: weekKey(i.startsAt),
+    ...(i.dateOptions ? { dateOptions: [...i.dateOptions].filter((d) => !isNaN(d.getTime())).sort((a, b) => a.getTime() - b.getTime()) } : {}),
     minSpots: i.minSpots,
     durationMin: i.durationMin && i.durationMin > 0 ? Math.min(i.durationMin, 24 * 60) : null,
     membersOnly: Boolean(i.membersOnly),

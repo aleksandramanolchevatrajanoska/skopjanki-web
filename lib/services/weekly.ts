@@ -25,21 +25,23 @@ function paras(s: string) {
  * The weekly letter. Members get the week's plans, the tips and the thought of the week;
  * everyone else gets the plans and a line about what members get.
  */
-export async function composeWeekly(db: Db, locale: Locale, now = new Date(), member = true) {
-  const t = dicts[locale];
+export async function composeWeekly(db: Db, locale: Locale, now = new Date(), member = true, midweek = false) {
+  const t0 = dicts[locale];
+  // Wednesday's reminder to members: only the plans, no tips or thought (those came on Monday).
+  const t = midweek ? { ...t0, weeklyHello: t0.midweekHello } : t0;
   const wk = weekKey(now);
   const [letter, events] = await Promise.all([db.weeklyLetter.findUnique({ where: { weekKey: wk } }), weekEvents(now)]);
   const tips = (letter?.tips ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
-  const showThought = member && Boolean(letter?.body);
-  const showTips = member && tips.length > 0;
+  const showThought = !midweek && member && Boolean(letter?.body);
+  const showTips = !midweek && member && tips.length > 0;
   const fact = (letter?.fact ?? "").trim();
-  const showFact = member && fact.length > 0;
+  const showFact = !midweek && member && fact.length > 0;
   const lines = events.map((e) => {
     const where = e.partner?.name ?? e.place ?? "";
     const price = e.range ? ` · ${t.member} ${fmtRange(e.range.member)} / ${t.nonMember} ${fmtRange(e.range.nonMember)} MKD` : "";
     return `• ${e.title}${e.example ? ` (${t.exampleTag})` : ""}\n  ${formatDateTime(e.startsAt, locale)}${where ? ` · ${where}` : ""}${price}\n  ${appUrl(`/app/events/${e.id}`)}`;
   });
-  const subject = letter?.title ? `Skopjanki · ${letter.title}` : t.weeklySubject;
+  const subject = midweek ? t.midweekSubject : letter?.title ? `Skopjanki · ${letter.title}` : t.weeklySubject;
   const text = [
     t.weeklyHello,
     "",
@@ -48,7 +50,7 @@ export async function composeWeekly(db: Db, locale: Locale, now = new Date(), me
     ...(showTips ? ["", `— ${t.weeklyTips} —`, ...tips.map((x) => `• ${x}`)] : []),
     ...(showFact ? ["", `— ${t.weeklyFact} —`, fact] : []),
     ...(showThought ? ["", `— ${t.weeklyThought}: ${letter!.title} —`, letter!.body] : []),
-    ...(!member && (letter?.body || tips.length || fact) ? ["", `${t.weeklyMembersOnly} ${t.weeklyBecomeMember}: ${appUrl("/app/membership")}`] : []),
+    ...(!midweek && !member && (letter?.body || tips.length || fact) ? ["", `${t.weeklyMembersOnly} ${t.weeklyBecomeMember}: ${appUrl("/app/membership")}`] : []),
     "",
     `${t.weeklyAll}: ${appUrl("/app")}`,
     "",
@@ -94,7 +96,7 @@ ${paras(fact)}</td></tr></table></td></tr>`
 </td></tr></table></td></tr>`
     : "";
   const upsell =
-    !member && (letter?.body || tips.length || fact)
+    !midweek && !member && (letter?.body || tips.length || fact)
       ? `<tr><td style="padding:22px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px dashed ${C.pink};border-radius:16px"><tr><td style="padding:18px 22px;font:400 15px/1.6 ${SANS};color:${C.plum}">
 <p style="margin:0 0 12px">${esc(t.weeklyMembersOnly)}</p>${btn(appUrl("/app/membership"), t.weeklyBecomeMember)}</td></tr></table></td></tr>`
       : "";
@@ -144,11 +146,56 @@ export async function sendWeekly(db: Db, now = new Date(), force = false) {
   return { sent: girls.length, skipped: false };
 }
 
-/** Monday from 8:00 Skopje time, once a week. */
-export function isWeeklySendTime(now: Date) {
+function skopjeDayHour(now: Date) {
   const local = dateToSkopjeLocal(now);
-  const day = new Date(`${local.slice(0, 10)}T12:00:00Z`).getUTCDay();
-  return day === 1 && Number(local.slice(11, 13)) >= 8;
+  return { day: new Date(`${local.slice(0, 10)}T12:00:00Z`).getUTCDay(), hour: Number(local.slice(11, 13)) };
+}
+
+/** Monday from 10:00 Skopje time: the letter to everyone (planning the week, mid-morning). */
+export function isWeeklySendTime(now: Date) {
+  const { day, hour } = skopjeDayHour(now);
+  return day === 1 && hour >= 10;
+}
+
+/** Wednesday from 10:00 Skopje time: the reminder to members. */
+export function isMidweekSendTime(now: Date) {
+  const { day, hour } = skopjeDayHour(now);
+  return day === 3 && hour >= 10;
+}
+
+/** Monday's letter, sent by itself once (two checks running at once cannot both send it). */
+export async function autoSendWeekly(db: Db, now = new Date()) {
+  if (!isWeeklySendTime(now)) return null;
+  const wk = weekKey(now);
+  await db.weeklyLetter.upsert({ where: { weekKey: wk }, create: { weekKey: wk, title: "", body: "" }, update: {} });
+  const claim = await db.weeklyLetter.updateMany({ where: { weekKey: wk, sentAt: null }, data: { sentAt: now } });
+  if (claim.count !== 1) return null;
+  return sendWeekly(db, now, true);
+}
+
+/** Wednesday: the plans of the next 7 days, to members only, once a week. */
+export async function autoSendMidweek(db: Db, now = new Date()) {
+  if (!isMidweekSendTime(now)) return null;
+  const key = `midweek:${weekKey(now)}`;
+  try {
+    await db.setting.create({ data: { key, value: now.toISOString() } });
+  } catch {
+    return null; // already sent (or being sent) this week
+  }
+  const girls = await db.user.findMany({
+    where: { status: "APPROVED", newsletterOptOut: false },
+    select: { email: true, locale: true, isOwner: true, memberUntil: true },
+  });
+  const members = girls.filter((g) => isMember(g, now));
+  const letters = new Map<Locale, Awaited<ReturnType<typeof composeWeekly>>>();
+  for (const g of members) {
+    const loc: Locale = g.locale === "mk" ? "mk" : "en";
+    if (!letters.has(loc)) letters.set(loc, await composeWeekly(db, loc, now, true, true));
+    const { subject, text, html, events } = letters.get(loc)!;
+    if (events === 0) break; // nothing coming up: no reminder
+    await sendMail({ to: g.email, subject, text, html });
+  }
+  return members.length;
 }
 
 /** A test copy to the organiser only: the member version and the non-member version. */

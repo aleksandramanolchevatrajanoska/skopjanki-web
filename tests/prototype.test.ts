@@ -58,9 +58,9 @@ describe("weekly letter", () => {
   it("goes on Monday to every approved girl who did not opt out, with the week's events and the thought, once", async () => {
     const { sendWeekly, isWeeklySendTime, composeWeekly } = await import("@/lib/services/weekly");
     const { weekKey } = await import("@/lib/time");
-    const monday = new Date("2026-11-30T08:30:00Z"); // 09:30 in Skopje
+    const monday = new Date("2026-11-30T09:30:00Z"); // 10:30 in Skopje
     expect(isWeeklySendTime(monday)).toBe(true);
-    expect(isWeeklySendTime(new Date("2026-11-30T05:00:00Z"))).toBe(false); // 06:00 Skopje
+    expect(isWeeklySendTime(new Date("2026-11-30T08:30:00Z"))).toBe(false); // 09:30 Skopje
     expect(isWeeklySendTime(new Date("2026-12-01T09:00:00Z"))).toBe(false); // Tuesday
     const owner = await girl({ owner: true });
     await girl();
@@ -77,6 +77,25 @@ describe("weekly letter", () => {
     expect(await sendWeekly(db, monday)).toEqual({ sent: 0, skipped: true });
     const to = (await db.emailLog.findMany({ where: { subject: { startsWith: "Skopjanki ·" } } })).map((m) => m.to);
     expect(to).not.toContain(out.email);
+  });
+
+  it("goes by itself on Monday to everyone, and on Wednesday a reminder to members only", async () => {
+    const { runLifecycle } = await import("@/lib/services/lifecycle");
+    const owner = await girl({ owner: true });
+    const mem = await girl({ member: true });
+    const non = await girl();
+    await weekly(owner.id, { title: "Одбојка", startsAt: new Date("2026-12-04T18:00:00Z") });
+    await runLifecycle(db, new Date("2026-11-30T08:00:00Z")); // Monday 09:00: too early
+    expect(await db.emailLog.count({ where: { subject: { startsWith: "Skopjanki ·" } } })).toBe(0);
+    await runLifecycle(db, new Date("2026-11-30T09:05:00Z")); // Monday 10:05
+    await runLifecycle(db, new Date("2026-11-30T09:10:00Z"));
+    const monday = await db.emailLog.findMany({ where: { subject: { startsWith: "Skopjanki ·" } } });
+    expect(monday.map((m) => m.to).sort()).toEqual([owner.email, mem.email, non.email].sort());
+    await runLifecycle(db, new Date("2026-12-02T09:05:00Z")); // Wednesday 10:05
+    await runLifecycle(db, new Date("2026-12-02T09:20:00Z"));
+    const wed = await db.emailLog.findMany({ where: { OR: [{ subject: { contains: "уште стигнуваш" } }, { subject: { contains: "still time" } }] } });
+    expect(wed.map((m) => m.to).sort()).toEqual([owner.email, mem.email].sort());
+    expect(wed[0].body).toContain("Одбојка");
   });
 });
 

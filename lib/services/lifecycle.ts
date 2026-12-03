@@ -6,6 +6,7 @@ import { flush, lockPrices, lockTime, ownerEmailsFromDb, payingCounts, upgradeNe
 import { partnerListMail } from "./notifications";
 import { expireStale, releaseEarlyWaitlists } from "./reservations";
 import { notifyStampWinners } from "./club";
+import { autoSendMidweek, autoSendWeekly } from "./weekly";
 
 /** Runs every ~15 minutes (Vercel Cron → /api/cron). Safe to run any number of times. */
 export async function runLifecycle(db: Db, now = new Date()) {
@@ -14,7 +15,9 @@ export async function runLifecycle(db: Db, now = new Date()) {
   await releaseEarlyWaitlists(db, now);
   await notifyStampWinners(db, now);
 
-  // The weekly letter is no longer sent by itself: the organiser sends it from Admin → Weekly.
+  // The weekly letter goes by itself on Monday at 10:00 to everyone; on Wednesday at 10:00 members get a reminder of the plans.
+  await autoSendWeekly(db, now);
+  await autoSendMidweek(db, now);
 
   // 1. Lock cash prices 48h before weekly-type terms; tell girls, partner, and the organiser if the minimum is not reached.
   const toLock = await db.event.findMany({

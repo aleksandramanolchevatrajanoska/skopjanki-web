@@ -49,7 +49,7 @@ export default async function Weekly({ searchParams }: { searchParams: Promise<R
     <>
       <h1>Weekly letter</h1>
       <p className="meta" style={{ maxWidth: "62ch" }}>
-        Nothing is sent by itself: you write it, check it with a test to yourself, then send it to every approved girl who did not switch it off ({recipients} now). Everyone gets the plans of the next 7 days (added by themselves). Members also get the tip of the week, the interesting fact and the thought of the week; the others get a line inviting them to become members.
+        It goes by itself every Monday at 10:00 (Skopje) to every approved girl who did not switch it off ({recipients} now), so write it before then; you can also send it earlier with the button. On Wednesday at 10:00 members get a short reminder with the plans of the next 7 days. Everyone gets the plans of the next 7 days (added by themselves). Members also get the tip of the week, the interesting fact and the thought of the week; the others get a line inviting them to become members.
       </p>
       <Flash sp={sp} locale="en" />
 

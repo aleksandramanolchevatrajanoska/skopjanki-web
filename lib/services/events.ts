@@ -41,6 +41,8 @@ export type EventInput = {
   maxSpots: number;
   durationMin?: number | null;
   membersOnly?: boolean;
+  /** true: no members' first 48 hours, everyone joins straight away; undefined: leave as it is. */
+  noMemberEarly?: boolean;
   pricingMode: PricingMode;
   totalCost?: number | null;
   priceNonMember?: number | null;
@@ -106,6 +108,7 @@ function data(i: EventInput) {
     minSpots: i.minSpots,
     durationMin: i.durationMin && i.durationMin > 0 ? Math.min(i.durationMin, 24 * 60) : null,
     membersOnly: Boolean(i.membersOnly),
+    ...(i.noMemberEarly === undefined ? {} : { memberEarlyHours: i.noMemberEarly ? 0 : 48 }),
     maxSpots: i.maxSpots,
     pricingMode: i.pricingMode,
     totalCost: i.pricingMode === "SPLIT" ? i.totalCost ?? null : null,

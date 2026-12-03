@@ -76,6 +76,12 @@ export function EventFields({ locale, partners, businesses = [], e, owner }: { l
             <input type="checkbox" name="membersOnly" defaultChecked={Boolean(e?.membersOnly)} /> {t.membersOnlyLabel}
           </label>
         )}
+        {owner && (
+          <label className="row check" style={{ fontWeight: 400, alignSelf: "end" }}>
+            <input type="hidden" name="earlyField" value="1" />
+            <input type="checkbox" name="noEarly" defaultChecked={e ? e.memberEarlyHours === 0 : false} /> {t.noEarlyLabel}
+          </label>
+        )}
         <div><label htmlFor="durationMin">{t.durationLabel}</label><input id="durationMin" name="durationMin" type="number" min={15} step={15} defaultValue={e?.durationMin ?? ""} placeholder={e?.kind === "FUSION" ? "180" : "90"} /></div>
       </div>
       <label htmlFor="tagline">{t.taglineLabel}</label>
@@ -146,6 +152,7 @@ export function readEventForm(form: FormData): EventInput {
     maxSpots: int(form.get("maxSpots")) ?? 20,
     durationMin: int(form.get("durationMin")),
     membersOnly: form.get("membersOnly") === "on",
+    noMemberEarly: form.has("earlyField") ? form.get("noEarly") === "on" : undefined,
     pricingMode: (str(form.get("pricingMode")) || "SPLIT") as PricingMode,
     ...(form.has("price")
       ? // A member's plan: one amount, either for the whole activity (shared) or per girl.

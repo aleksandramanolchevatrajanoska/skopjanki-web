@@ -232,6 +232,21 @@ describe("editing events", () => {
     expect(r.status).toBe("CONFIRMED");
   });
 
+  it("the organiser can switch off the members' first 48 hours on a club event", async () => {
+    const { createEvent, editEvent } = await import("@/lib/services/events");
+    const { reserve } = await import("@/lib/services/reservations");
+    const owner = await girl({ owner: true });
+    const non = await girl();
+    const base = { kind: "WEEKLY" as const, title: "Одбојка", startsAt: new Date(T0.getTime() + 5 * 86400_000), minSpots: 2, maxSpots: 12, pricingMode: "SPLIT" as const, totalCost: 2000 };
+    const e = await createEvent(db, owner.id, base, T0);
+    const non2 = await girl();
+    expect((await reserve(db, non2.id, e.id, new Date(T0.getTime() + 3600_000))).status).toBe("WAITLIST");
+    await editEvent(db, owner.id, e.id, { ...base, noMemberEarly: true });
+    expect((await reserve(db, non.id, e.id, new Date(T0.getTime() + 2 * 3600_000))).status).toBe("CONFIRMED");
+    await editEvent(db, owner.id, e.id, { ...base }); // a form without the field leaves it as it is
+    expect((await db.event.findUniqueOrThrow({ where: { id: e.id } })).memberEarlyHours).toBe(0);
+  });
+
   it("the organiser can remove the captain of a member plan; she stays in but loses captain rights", async () => {
     const { editEvent, proposePlan, canEditEvent } = await import("@/lib/services/events");
     const { removeCaptain } = await import("@/lib/services/captains");

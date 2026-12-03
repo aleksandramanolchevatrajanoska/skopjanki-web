@@ -39,7 +39,7 @@ export async function EventPreview({ id, pending }: { id: string; pending: boole
 
       <div className="card stack" style={{ marginTop: 12 }}>
         <p style={{ margin: 0 }}>◷ {formatDateTime(e.startsAt, locale)}</p>
-        {place && <p style={{ margin: 0 }}>⌖ {place}</p>}
+        <p style={{ margin: 0 }}>⌖ {place || t.placeTba}</p>
         <p className="meta" style={{ margin: 0 }}>{e.confirmed} / {e.maxSpots} {t.going}</p>
         {e.range ? (
           <p style={{ margin: 0 }}>

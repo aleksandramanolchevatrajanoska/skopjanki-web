@@ -47,7 +47,17 @@ export function weekKey(d: Date): string {
 export const HOUR = 3600_000;
 export const DAY = 24 * HOUR;
 
+/**
+ * "Date soon, stay tuned": an event published before its date is chosen is stored on this far-off date,
+ * so it sorts last among upcoming events and no 24-hour lock, reminder or minimum check reaches it.
+ */
+export const DATE_TBA = new Date("2099-12-31T18:00:00Z");
+export function isDateTba(d: Date) {
+  return d.getUTCFullYear() >= 2099;
+}
+
 export function formatDateTime(d: Date, locale: string) {
+  if (isDateTba(d)) return locale === "mk" ? "Датум наскоро · stay tuned" : "Date soon · stay tuned";
   return new Intl.DateTimeFormat(locale === "mk" ? "mk-MK" : "en-GB", {
     timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
   }).format(d);

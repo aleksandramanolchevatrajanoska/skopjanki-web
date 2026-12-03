@@ -8,7 +8,7 @@ import { getT } from "@/lib/i18n";
 import { isMember, isMembersOnly, TRIAL_EVENTS } from "@/lib/membership";
 import { attempt, str } from "@/lib/act";
 import { fmtPrice, fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, isDateTba } from "@/lib/time";
 import { lockTime, AppError, trialEventsUsed } from "@/lib/services/common";
 import { reserve, cancelReservation, acceptOffer, changesLocked, requestLeave, decideLeave } from "@/lib/services/reservations";
 import { applyCaptain } from "@/lib/services/captains";
@@ -345,6 +345,7 @@ export default async function EventPage({ params, searchParams }: Params) {
         <aside className="card stack ev-side">
           <div className="ev-facts">
             <p><span className="ev-ic" aria-hidden="true">◷</span>{formatDateTime(e.startsAt, locale)}</p>
+            {!(e.partner || e.place || e.business) && <p><span className="ev-ic" aria-hidden="true">⌖</span><span className="meta">{t.placeTba}</span></p>}
             {(e.partner || e.place || e.business) && (
               <p>
                 <span className="ev-ic" aria-hidden="true">⌖</span>
@@ -419,11 +420,11 @@ export default async function EventPage({ params, searchParams }: Params) {
               {mine?.status === "CONFIRMED" && (
                 <div>
                   <p className="notice ok">{t.youreIn}</p>
-                  <p className="label">{t.addToCalendar}</p>
-                  <p className="row">
+                  {!isDateTba(e.startsAt) && <p className="label">{t.addToCalendar}</p>}
+                  {!isDateTba(e.startsAt) && <p className="row">
                     <a className="btn sm ghost" href={calUrl} target="_blank" rel="noopener noreferrer">{t.googleCalendar}</a>
                     <a className="btn sm ghost" href={`/app/events/${e.id}/ics`}>{t.appleCalendar}</a>
-                  </p>
+                  </p>}
                 </div>
               )}
               {mine?.status === "WAITLIST" && <p className="notice">{t.onWaitlist}</p>}

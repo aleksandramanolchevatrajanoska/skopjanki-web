@@ -3,7 +3,7 @@ import { currentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
 import { isMember, MEMBERSHIP_MKD } from "@/lib/membership";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, isDateTba } from "@/lib/time";
 import { Queens } from "@/components/Queens";
 import { askEnabled } from "@/lib/ask";
 import { AskBox, FlipCard, MomentCarousel, ScrollRow, type Slide } from "@/components/Interactive";
@@ -99,7 +99,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <span className="label">{t.countdownTo}</span>
           <strong>{nextFusion.title}</strong>
           <span>{formatDateTime(nextFusion.startsAt, locale)}</span>
-          <span className="pill">{t.countdownIn} {Math.floor(untilFusion / DAY)}{t.days} {Math.floor((untilFusion % DAY) / HOUR)}{t.hoursShort}</span>
+          {!isDateTba(nextFusion.startsAt) && <span className="pill">{t.countdownIn} {Math.floor(untilFusion / DAY)}{t.days} {Math.floor((untilFusion % DAY) / HOUR)}{t.hoursShort}</span>}
         </a>
       )}
 

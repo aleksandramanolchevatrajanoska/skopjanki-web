@@ -108,3 +108,17 @@ describe("pricing mode from what was typed", () => {
     expect(normalizeEventInput({ ...base, pricingMode: "SPLIT", totalCost: 2400, priceNonMember: null }).pricingMode).toBe("SPLIT");
   });
 });
+
+describe("events without a date yet (stay tuned)", () => {
+  it("the form's 'date soon' box stores the far-off placeholder, shown as 'stay tuned'", async () => {
+    const { readEventForm } = await import("@/components/EventFields");
+    const { DATE_TBA, formatDateTime, isDateTba } = await import("@/lib/time");
+    const f = new FormData();
+    f.set("kind", "FUSION"); f.set("title", "Fusion"); f.set("dateTba", "on"); f.set("startsAt", "");
+    const i = readEventForm(f);
+    expect(i.startsAt.getTime()).toBe(DATE_TBA.getTime());
+    expect(isDateTba(i.startsAt)).toBe(true);
+    expect(formatDateTime(i.startsAt, "mk")).toBe("Датум наскоро · stay tuned");
+    expect(isDateTba(skopjeLocalToDate("2026-12-14T20:00"))).toBe(false);
+  });
+});

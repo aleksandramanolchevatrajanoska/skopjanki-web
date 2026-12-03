@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { appUrl } from "../email";
 import { cleanVideoLinks, toEmbed } from "../embeds";
 import { isMember } from "../membership";
-import { formatDateTime, weekKey } from "../time";
+import { formatDateTime, isDateTba, weekKey } from "../time";
 import { AppError, flush, lockEventRow, ownerEmailsFromDb, type Db, type Outbox, type Tx } from "./common";
 import { partnerListMail } from "./notifications";
 
@@ -208,7 +208,7 @@ export async function editEvent(db: Db, actorId: string, eventId: string, input:
     if (girls.length)
       out.push({
         to: girls.map((g) => g.user.email),
-        subject: `Changed: ${after.title}`,
+        subject: isDateTba(before.startsAt) && !isDateTba(after.startsAt) ? `Date is set: ${after.title}` : `Changed: ${after.title}`,
         text: `${after.title} has changed.\nNow: ${formatDateTime(after.startsAt, "en")}${partner ? `, ${partner.name}` : after.place ? `, ${after.place}` : ""}.\nIf you can no longer come, cancel on the site:\n${appUrl(`/app/events/${eventId}`)}`,
       });
   }

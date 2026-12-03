@@ -1,8 +1,7 @@
 import type { Event, Partner } from "@prisma/client";
 import { dicts, LEVELS, SPORTS, type Locale } from "@/lib/i18n";
-import { dateToSkopjeLocal } from "@/lib/time";
+import { DATE_TBA, dateToSkopjeLocal, isDateTba, skopjeLocalToDate } from "@/lib/time";
 import { int, str } from "@/lib/act";
-import { skopjeLocalToDate } from "@/lib/time";
 import { parseAgenda, type EventInput } from "@/lib/services/events";
 import type { EventKind, PricingMode } from "@prisma/client";
 
@@ -63,7 +62,13 @@ export function EventFields({ locale, partners, businesses = [], e, owner }: { l
             <option value="BOTH">{t.vibes.BOTH}</option>
           </select>
         </div>
-        <div><label htmlFor="startsAt">{t.startsAt}</label><input id="startsAt" name="startsAt" type="datetime-local" required defaultValue={e ? dateToSkopjeLocal(e.startsAt) : ""} /></div>
+        <div><label htmlFor="startsAt">{t.startsAt}</label><input id="startsAt" name="startsAt" type="datetime-local" required={!owner} defaultValue={e && !isDateTba(e.startsAt) ? dateToSkopjeLocal(e.startsAt) : ""} />
+          {owner && (
+            <label className="row check" style={{ fontWeight: 400, marginTop: 6 }}>
+              <input type="checkbox" name="dateTba" defaultChecked={Boolean(e && isDateTba(e.startsAt))} /> {t.dateTbaLabel}
+            </label>
+          )}
+        </div>
         <div><label htmlFor="minSpots">{t.minSpots}</label><input id="minSpots" name="minSpots" type="number" min={1} defaultValue={e?.minSpots ?? 4} /></div>
         <div><label htmlFor="maxSpots">{t.maxSpots}</label><input id="maxSpots" name="maxSpots" type="number" min={1} defaultValue={e?.maxSpots ?? 12} /></div>
         {owner && (
@@ -113,7 +118,8 @@ export function readEventForm(form: FormData): EventInput {
     partnerId: str(form.get("partnerId")).startsWith("biz:") ? null : str(form.get("partnerId")) || null,
     businessId: str(form.get("partnerId")).startsWith("biz:") ? str(form.get("partnerId")).slice(4) : null,
     place: str(form.get("place")),
-    startsAt: local ? skopjeLocalToDate(local) : new Date(NaN),
+    // "Date soon, stay tuned" wins over a typed date until it is unticked.
+    startsAt: form.get("dateTba") === "on" ? DATE_TBA : local ? skopjeLocalToDate(local) : new Date(NaN),
     minSpots: int(form.get("minSpots")) ?? 1,
     maxSpots: int(form.get("maxSpots")) ?? 20,
     durationMin: int(form.get("durationMin")),

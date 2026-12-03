@@ -55,18 +55,18 @@ export async function addNote(db: Db, userId: string, eventId: string, body: str
     parentId = parent.parentId ?? parent.id;
   }
   const note = await db.eventNote.create({ data: { eventId, userId, body: text, parentId } });
-  await alertCaptain(db, eventId, userId);
   const [author, ev] = await Promise.all([db.user.findUnique({ where: { id: userId } }), db.event.findUnique({ where: { id: eventId }, select: { title: true } })]);
-  if (author?.isOwner) await mailChatToGirls(db, eventId, userId, ev?.title ?? "", text);
+  await mailChatToGirls(db, eventId, userId, author?.isOwner ? null : author?.name ?? null, ev?.title ?? "", text);
   await tellOwner(db, author, `Порака во чатот: ${author?.name} · ${ev?.title}`, `${author?.name}${parentId ? " (одговор)" : ""}:\n\n${text}\n\n${appUrl(`/app/events/${eventId}#notes`)}`);
   return note;
 }
 
 /**
- * A message the organiser writes in the event chat goes by email to every girl who is in
- * (each gets her own copy), so nobody misses it.
+ * Every message in the event chat goes by email to every girl who is in and to the captain
+ * (each gets her own copy, never the one who wrote it), so nobody misses it.
+ * `authorName` is null when the organiser wrote it.
  */
-async function mailChatToGirls(db: Db, eventId: string, authorId: string, title: string, text: string) {
+async function mailChatToGirls(db: Db, eventId: string, authorId: string, authorName: string | null, title: string, text: string) {
   const girls = await db.reservation.findMany({
     where: { eventId, status: { in: ["CONFIRMED", "OFFERED", "PENDING_PAYMENT"] }, userId: { not: authorId } },
     include: { user: { select: { email: true } } },
@@ -76,33 +76,12 @@ async function mailChatToGirls(db: Db, eventId: string, authorId: string, title:
   if (!to.length) return;
   await flush([{
     to,
-    subject: `Порака од Скопјанки: ${title}`,
-    text: `${text}
+    subject: authorName ? `${authorName} во чатот: ${title}` : `Порака од Скопјанки: ${title}`,
+    text: `${authorName ? `${authorName}:\n\n` : ""}${text}
 
 —
 Порака во чатот на „${title}“. Одговори во чатот:
 ${appUrl(`/app/events/${eventId}#notes`)}`,
-  }]);
-}
-
-export const CHAT_ALERT_EVERY_MS = 60 * 60 * 1000;
-
-/**
- * Tells the captain there are new messages in her event's chat: at most one email an hour per
- * event, with a link; she opens the chat and reads the whole thread there.
- */
-async function alertCaptain(db: Db, eventId: string, authorId: string, now = new Date()) {
-  const e = await db.event.findUnique({ where: { id: eventId }, include: { captain: true } });
-  if (!e?.captain || e.captainId === authorId) return;
-  if (e.chatAlertAt && now.getTime() - e.chatAlertAt.getTime() < CHAT_ALERT_EVERY_MS) return;
-  await db.event.update({ where: { id: eventId }, data: { chatAlertAt: now } });
-  const mk = e.captain.locale !== "en";
-  await flush([{
-    to: e.captain.email,
-    subject: mk ? `Нова порака во чатот: ${e.title}` : `New message in the chat: ${e.title}`,
-    text: mk
-      ? `Здраво ${e.captain.name}! Има нова порака во чатот за „${e.title}“. Отвори го чатот и прочитај ја нишката:\n${appUrl(`/app/events/${e.id}#notes`)}\n\n(Ти праќаме најмногу еден мејл на час за овој чат.)`
-      : `Hi ${e.captain.name}! There is a new message in the chat for "${e.title}". Open the chat to read the thread:\n${appUrl(`/app/events/${e.id}#notes`)}\n\n(You get at most one email an hour about this chat.)`,
   }]);
 }
 

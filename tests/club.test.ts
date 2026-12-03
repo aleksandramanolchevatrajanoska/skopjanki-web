@@ -135,7 +135,7 @@ describe("delete my data", () => {
   });
 });
 
-describe("event chat: the organiser's messages go by email to the girls who are in", () => {
+describe("event chat messages go by email to the girls who are in", () => {
   it("every girl signed up gets the organiser's message; a girl's own message does not go to everyone", async () => {
     const { addNote } = await import("@/lib/services/eventdesk");
     const owner = await girl({ owner: true });
@@ -151,6 +151,26 @@ describe("event chat: the organiser's messages go by email to the girls who are 
     expect(mail.body).toContain("носете пешкир");
     expect(mail.to).not.toContain(out.email);
     await addNote(db, a.id, e.id, "Супер!");
-    expect(await db.emailLog.count({ where: { subject: { startsWith: "Порака од Скопјанки" } } })).toBe(1);
+    const fromA = await db.emailLog.findFirstOrThrow({ where: { subject: { startsWith: `${a.name} во чатот` } } });
+    expect(fromA.to).toBe(b.email);
+    expect(fromA.body).toContain("Супер!");
+  });
+
+  it("12 hours before, every girl who is in gets a reminder, once", async () => {
+    const { runLifecycle } = await import("@/lib/services/lifecycle");
+    const owner = await girl({ owner: true });
+    const a = await girl({ member: true });
+    const e = await weekly(owner.id);
+    await reserve(db, a.id, e.id, T0);
+    await runLifecycle(db, new Date(e.startsAt.getTime() - 13 * 3600_000));
+    expect(await db.emailLog.count({ where: { subject: { startsWith: "Потсетник" } } })).toBe(0);
+    await runLifecycle(db, new Date(e.startsAt.getTime() - 11 * 3600_000));
+    await runLifecycle(db, new Date(e.startsAt.getTime() - 10 * 3600_000));
+    const r = await db.emailLog.findMany({ where: { subject: { startsWith: "Потсетник" } } });
+    expect(r).toHaveLength(1);
+    expect(r[0].to).toBe(a.email);
+    expect(r[0].body).toContain("Пријавени: 1 девојка");
+    expect(r[0].body).toMatch(/Твојата цена: \d+ ден\. \(членска цена\)/);
+    expect(r[0].body).toContain("Кога:");
   });
 });

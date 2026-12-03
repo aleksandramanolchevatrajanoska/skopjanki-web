@@ -134,3 +134,26 @@ describe("delete my data", () => {
     expect(await code(deleteAccount(db, sub.id, T0))).toBe("CANCEL_MEMBERSHIP_FIRST");
   });
 });
+
+describe("date poll for 'date soon' events", () => {
+  it("members tick the dates that suit them, non-members cannot, the organiser picks one", async () => {
+    const { DATE_TBA } = await import("@/lib/time");
+    const { voteDates, dateTally, pickDate } = await import("@/lib/services/datevotes");
+    const owner = await girl({ owner: true });
+    const m1 = await girl({ member: true });
+    const m2 = await girl({ member: true });
+    const nm = await girl();
+    const d13 = new Date("2026-12-13T18:00:00Z"), d19 = new Date("2026-12-19T18:00:00Z"), d20 = new Date("2026-12-20T18:00:00Z");
+    const e = await weekly(owner.id, { startsAt: DATE_TBA, dateOptions: [d19, d13, d20] });
+    expect((await db.event.findUniqueOrThrow({ where: { id: e.id } })).dateOptions.map((d) => d.getTime())).toEqual([d13, d19, d20].map((d) => d.getTime()));
+    await voteDates(db, m1.id, e.id, [d13, d19], T0);
+    await voteDates(db, m2.id, e.id, [d19, new Date("2026-12-25T18:00:00Z")], T0); // a date not offered is ignored
+    expect(await code(voteDates(db, nm.id, e.id, [d13], T0))).toBe("MEMBERS_ONLY");
+    await voteDates(db, m1.id, e.id, [d19], T0); // changing her mind replaces her votes
+    expect((await dateTally(db, e.id)).map((o) => o.count)).toEqual([0, 2, 0]);
+    expect(await code(pickDate(db, m1.id, e.id, d19))).toBe("FORBIDDEN");
+    await pickDate(db, owner.id, e.id, d19);
+    expect((await db.event.findUniqueOrThrow({ where: { id: e.id } })).startsAt.getTime()).toBe(d19.getTime());
+    expect(await code(voteDates(db, m2.id, e.id, [d13], T0))).toBe("EVENT_NOT_OPEN");
+  });
+});

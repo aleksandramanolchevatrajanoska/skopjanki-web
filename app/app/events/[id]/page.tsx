@@ -8,7 +8,8 @@ import { getT } from "@/lib/i18n";
 import { isMember, isMembersOnly, TRIAL_EVENTS } from "@/lib/membership";
 import { attempt, str } from "@/lib/act";
 import { fmtPrice, fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
-import { formatDateTime, isDateTba } from "@/lib/time";
+import { formatDateTime, isDateTba, skopjeLocalToDate, dateToSkopjeLocal } from "@/lib/time";
+import { dateTally, pickDate, voteDates } from "@/lib/services/datevotes";
 import { lockTime, AppError, trialEventsUsed } from "@/lib/services/common";
 import { reserve, cancelReservation, acceptOffer, changesLocked, requestLeave, decideLeave } from "@/lib/services/reservations";
 import { applyCaptain } from "@/lib/services/captains";
@@ -189,6 +190,21 @@ async function doDeleteNote(form: FormData) {
   await attempt(`/app/events/${id}#notes`, () => deleteNote(prisma, user.id, String(form.get("noteId"))));
 }
 
+async function doVoteDates(form: FormData) {
+  "use server";
+  const user = await requireApproved();
+  const id = String(form.get("eventId"));
+  const picked = form.getAll("option").map((v) => skopjeLocalToDate(String(v)));
+  await attempt(`/app/events/${id}#dates`, () => voteDates(prisma, user.id, id, picked), "datePollSaved");
+}
+
+async function doPickDate(form: FormData) {
+  "use server";
+  const user = await requireApproved();
+  const id = String(form.get("eventId"));
+  await attempt(`/app/events/${id}`, () => pickDate(prisma, user.id, id, skopjeLocalToDate(String(form.get("option")))));
+}
+
 /** The link preview when an event is shared (Viber, Instagram, WhatsApp). */
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params;
@@ -250,6 +266,10 @@ export default async function EventPage({ params, searchParams }: Params) {
     e.kind === "MEMBER_PLAN" ? prisma.user.findUnique({ where: { id: e.createdById }, select: { name: true } }) : null,
     canManage && e.workshop ? workshopCommission(prisma, id) : null,
   ]);
+  // "Date soon" with proposed dates: members vote, the organiser picks.
+  const poll = isDateTba(e.startsAt) ? (await dateTally(prisma, id)).filter((o) => o.option > now) : [];
+  const myDates = new Set(poll.filter((o) => o.who.some((w) => w.id === user.id)).map((o) => o.option.getTime()));
+  const votedAlready = poll.length > 0 && (await prisma.dateVote.count({ where: { eventId: id, userId: user.id } })) > 0;
   const confirmed = people.filter((p) => p.status === "CONFIRMED");
   const waitingList = people.filter((p) => p.status === "WAITLIST" || p.status === "OFFERED").sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
@@ -387,13 +407,47 @@ export default async function EventPage({ params, searchParams }: Params) {
             </div>
           )}
 
+          {e.status === "APPROVED" && poll.length > 0 && (
+            <div className="stack" id="dates">
+              <p className="label">{t.datePollTitle}</p>
+              {member ? (
+                <form action={doVoteDates} className="stack">
+                  <input type="hidden" name="eventId" value={e.id} />
+                  <p className="meta" style={{ margin: 0 }}>{t.datePollHint}</p>
+                  {poll.map((o) => (
+                    <label key={o.option.getTime()} className="row check" style={{ fontWeight: 400 }}>
+                      <input type="checkbox" name="option" value={dateToSkopjeLocal(o.option)} defaultChecked={myDates.has(o.option.getTime())} />
+                      <span>{formatDateTime(o.option, locale)} <span className="meta">· {o.count} {t.datePollVotes}</span></span>
+                    </label>
+                  ))}
+                  {votedAlready && myDates.size === 0 && <p className="meta" style={{ margin: 0 }}>{t.datePollNone}</p>}
+                  <button className="btn sm" type="submit">{t.datePollSave}</button>
+                </form>
+              ) : (
+                <p className="notice" style={{ margin: 0 }}>♛ {t.datePollMembersOnly} <a href="/app/membership">{t.becomeMember}</a></p>
+              )}
+              {user.isOwner && (
+                <div className="stack">
+                  {poll.map((o) => (
+                    <form key={o.option.getTime()} action={doPickDate} className="row" style={{ justifyContent: "space-between", gap: 8 }}>
+                      <input type="hidden" name="eventId" value={e.id} />
+                      <input type="hidden" name="option" value={dateToSkopjeLocal(o.option)} />
+                      <span className="meta">{formatDateTime(o.option, locale)}: <strong>{o.count}</strong>{o.who.length ? ` (${o.who.map((w) => w.name).join(", ")})` : ""}</span>
+                      <button className="btn sm ghost" type="submit">{t.datePollPick}</button>
+                    </form>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {e.status === "APPROVED" && e.startsAt > now && !e.range && !mine && (
             <div className="notice">
               <strong>{t.priceSoon}</strong>
               <p className="meta" style={{ margin: "4px 0 0" }}>{t.priceSoonHint}</p>
             </div>
           )}
-          {e.status === "APPROVED" && e.startsAt > now && (e.range || mine) && (
+          {e.status === "APPROVED" && e.startsAt > now && (e.range || mine) && (poll.length === 0 || mine) && (
             <div className="stack">
               {!mine && locked && <p className="notice">{t.signupClosedText}</p>}
               {!mine && !locked && (

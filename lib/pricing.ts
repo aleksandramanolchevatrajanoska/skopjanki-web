@@ -50,12 +50,13 @@ export type PriceRange = { nonMember: [number, number]; member: [number, number]
  * Range shown while sign-up is open: the high end is the price if the group stays as it is now
  * (or at the minimum), the low end is the price if the term fills up, keeping the current member ratio.
  */
-export function priceRange(e: PricedEvent, payingNonMembers: number, payingMembers: number): PriceRange | null {
+export function priceRange(e: PricedEvent & { captainId?: string | null }, payingNonMembers: number, payingMembers: number): PriceRange | null {
   if (e.pricingMode !== "SPLIT") {
     const p = pricesFor(e, 0, 0);
     return p && { nonMember: [p.nonMember, p.nonMember], member: [p.member, p.member], fixed: true };
   }
-  const seat = hasCaptainSeat(e) ? 1 : 0;
+  // Only a captain who is actually there plays free; without one, every girl pays her share.
+  const seat = hasCaptainSeat(e) && e.captainId ? 1 : 0;
   const minPaying = Math.max(1, e.minSpots - seat);
   const maxPaying = Math.max(1, e.maxSpots - seat);
   const now = payingNonMembers + payingMembers;

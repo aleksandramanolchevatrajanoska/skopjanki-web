@@ -27,7 +27,7 @@ describe("splitPrices (examples agreed in the business requirements)", () => {
 });
 
 describe("priceRange", () => {
-  const e = { kind: "WEEKLY", pricingMode: "SPLIT", totalCost: 2400, priceNonMember: null, priceMember: null, memberDiscountPct: 20, minSpots: 10, maxSpots: 14 } as const;
+  const e = { kind: "WEEKLY", pricingMode: "SPLIT", totalCost: 2400, priceNonMember: null, priceMember: null, memberDiscountPct: 20, minSpots: 10, maxSpots: 14, captainId: "cap" } as const;
   it("shows 'as now' to 'if full' with the current member ratio", () => {
     const r = priceRange(e, 3, 6)!;
     expect(r.nonMember[1]).toBe(310);
@@ -39,6 +39,16 @@ describe("priceRange", () => {
     const r = priceRange(e, 1, 1)!;
     // 9 paying at the minimum (10 incl. captain), half members: 4 or 5 non-members
     expect(r.nonMember[1]).toBeGreaterThanOrEqual(splitPrices(2400, 4, 5)!.nonMember);
+  });
+  it("without a captain nobody plays free: 2.600 MKD, 6 members + 2 non-members, 33% off", () => {
+    const r = priceRange({ ...e, captainId: null, totalCost: 2600, memberDiscountPct: 33, minSpots: 8, maxSpots: 10 }, 2, 6)!;
+    expect(r.nonMember[1]).toBe(440);
+    expect(r.member[1]).toBe(290);
+  });
+  it("with a captain her seat is free, so the others share it", () => {
+    const r = priceRange({ ...e, totalCost: 2600, memberDiscountPct: 33, minSpots: 8, maxSpots: 10 }, 2, 5)!;
+    expect(r.nonMember[1]).toBe(490);
+    expect(r.member[1]).toBe(330);
   });
   it("per-person classes: members 20% less", () => {
     const r = priceRange({ ...e, pricingMode: "PER_PERSON", totalCost: null, priceNonMember: 600 }, 0, 0)!;

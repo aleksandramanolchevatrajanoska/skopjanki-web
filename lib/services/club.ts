@@ -28,7 +28,7 @@ export async function addPhoto(db: Db, userId: string, eventId: string, mime: st
     db.event.findUniqueOrThrow({ where: { id: eventId } }),
     db.user.findUniqueOrThrow({ where: { id: userId } }),
   ]);
-  const editor = user.isOwner || ev.captainId === userId || (ev.kind === "MEMBER_PLAN" && ev.createdById === userId);
+  const editor = user.isOwner || ev.captainId === userId;
   if (mine >= (editor ? 60 : PHOTOS_PER_GIRL_PER_EVENT)) throw new AppError("PHOTO_LIMIT");
   // The organiser's photos go straight to Moments on the home page, for visitors too.
   const photo = await db.photo.create({ data: { eventId, userId, mime, data: new Uint8Array(data), public: user.isOwner }, select: { id: true } });

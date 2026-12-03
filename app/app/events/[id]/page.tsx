@@ -11,7 +11,7 @@ import { fmtPrice, fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/vie
 import { formatDateTime, isDateTba } from "@/lib/time";
 import { lockTime, AppError, trialEventsUsed } from "@/lib/services/common";
 import { reserve, cancelReservation, acceptOffer, changesLocked, requestLeave, decideLeave } from "@/lib/services/reservations";
-import { applyCaptain } from "@/lib/services/captains";
+import { applyCaptain, removeCaptain } from "@/lib/services/captains";
 import { saveAttendance, markDebtPaid } from "@/lib/services/attendance";
 import { canHaveCaptain, pricesFor } from "@/lib/pricing";
 import { fusionCheckout } from "@/lib/stripe";
@@ -112,6 +112,15 @@ async function doJoinAsCaptain(form: FormData) {
     if (!mine || mine.status === "CANCELLED") await reserve(prisma, user.id, id);
     await applyCaptain(prisma, user.id, id);
   }, "youreIn");
+}
+
+/** The organiser takes the captain role away, on any event (member plans too). Silent: no emails. */
+async function doRemoveCaptain(form: FormData) {
+  "use server";
+  const user = await requireApproved();
+  const id = String(form.get("eventId"));
+  if (!user.isOwner) redirect(`/app/events/${id}`);
+  await attempt(`/app/events/${id}`, () => removeCaptain(prisma, id), "captainRemoved");
 }
 
 async function doAttendance(form: FormData) {
@@ -358,8 +367,15 @@ export default async function EventPage({ params, searchParams }: Params) {
                 </span>
               </p>
             )}
-            <p><span className="ev-ic" aria-hidden="true">✦</span><span className="meta">{host ? `${t.initiator}: ${host.name} (${t.captainFree})` : t.hostedBySkopjanki}</span></p>
-            {e.captain && <p><span className="ev-ic" aria-hidden="true">♛</span><span>{t.captain}: <strong>{e.captain.name}</strong> <span className="meta">({t.captainFree})</span></span></p>}
+            <p><span className="ev-ic" aria-hidden="true">✦</span><span className="meta">{host ? `${t.initiator}: ${host.name}${e.captainId === e.createdById ? ` (${t.captainFree})` : ""}` : t.hostedBySkopjanki}</span></p>
+            {e.captain && (
+              <div className="row" style={{ alignItems: "center", gap: 8 }}>
+                <p><span className="ev-ic" aria-hidden="true">♛</span><span>{t.captain}: <strong>{e.captain.name}</strong> <span className="meta">({t.captainFree})</span></span></p>
+                {user.isOwner && e.status !== "CANCELLED" && (
+                  <form action={doRemoveCaptain}><input type="hidden" name="eventId" value={e.id} /><button className="btn sm ghost" type="submit">✕ {t.removeCaptain}</button></form>
+                )}
+              </div>
+            )}
           </div>
           <div>
             <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (goingCount / e.maxSpots) * 100)}%` }} /></div>

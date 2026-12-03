@@ -198,6 +198,24 @@ describe("editing events", () => {
     await editEvent(db, m.id, p.id, { ...plan, kind: "MEMBER_PLAN", title: "Sunrise run" });
     expect((await db.event.findUniqueOrThrow({ where: { id: p.id } })).title).toBe("Sunrise run");
   });
+
+  it("the organiser can remove the captain of a member plan; she stays in but loses captain rights", async () => {
+    const { editEvent, proposePlan, canEditEvent } = await import("@/lib/services/events");
+    const { removeCaptain } = await import("@/lib/services/captains");
+    await girl({ owner: true });
+    const m = await girl({ member: true });
+    const plan = { title: "Run", startsAt: new Date(T0.getTime() + 3 * 86400_000), minSpots: 2, maxSpots: 8, pricingMode: "PER_PERSON" as const, priceNonMember: 0 };
+    const p = await proposePlan(db, m.id, plan, T0);
+    expect(p.captainId).toBe(m.id);
+    const seatsBefore = await db.reservation.count({ where: { eventId: p.id, userId: m.id, status: { not: "CANCELLED" } } });
+    await removeCaptain(db, p.id);
+    const e = await db.event.findUniqueOrThrow({ where: { id: p.id } });
+    expect(e.captainId).toBeNull();
+    expect(canEditEvent({ id: m.id, isOwner: false }, e)).toBe(false);
+    expect(await code(editEvent(db, m.id, p.id, { ...plan, kind: "MEMBER_PLAN", title: "Hijack" }))).not.toBe("OK");
+    expect(await db.reservation.count({ where: { eventId: p.id, userId: m.id, status: { not: "CANCELLED" } } })).toBe(seatsBefore);
+    expect(await db.emailLog.count({ where: { to: { contains: m.email }, subject: { contains: "aptain" } } })).toBe(0);
+  });
 });
 
 describe("event photos and videos", () => {

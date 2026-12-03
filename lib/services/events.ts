@@ -185,7 +185,7 @@ export async function updateEvent(db: Db, eventId: string, input1: EventInput) {
 
 /** The organiser edits any event; a captain her term; a member the plan she proposed. */
 export function canEditEvent(user: { id: string; isOwner: boolean }, e: { captainId: string | null; createdById: string; kind: EventKind }) {
-  return user.isOwner || e.captainId === user.id || (e.kind === "MEMBER_PLAN" && e.createdById === user.id);
+  return user.isOwner || e.captainId === user.id;
 }
 
 /** Edit from the event page. Girls hear about a new time or place; the organiser hears about edits by others. */

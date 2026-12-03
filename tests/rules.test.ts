@@ -105,7 +105,7 @@ describe("weekly cash rules", () => {
     expect(after.lockedPriceMember).toBe(lower.member);
   });
 
-  it("a girl who becomes a member after the lock pays the locked member price; nobody else's price goes up", async () => {
+  it("a girl who becomes a member after the lock: the locked split is shared again", async () => {
     const { setMembership } = await import("@/lib/services/users");
     const { e, non } = await tenGirls();
     const t = new Date(e.startsAt.getTime() - 47 * 3600_000);
@@ -114,10 +114,14 @@ describe("weekly cash rules", () => {
     await setMembership(db, non[0].id, new Date(e.startsAt.getTime() + 30 * DAY));
     const r = await db.reservation.findUniqueOrThrow({ where: { eventId_userId: { eventId: e.id, userId: non[0].id } } });
     expect(r.isMember).toBe(true);
-    await runLifecycle(db, new Date(t.getTime() + 3600_000));
+    const { payingCounts } = await import("@/lib/services/common");
+    const { pricesFor } = await import("@/lib/pricing");
     const after = await db.event.findUniqueOrThrow({ where: { id: e.id } });
-    expect(after.lockedPriceMember).toBe(locked.lockedPriceMember);
-    expect(after.lockedPriceNonMember).toBe(locked.lockedPriceNonMember);
+    const c = payingCounts(after, await db.reservation.findMany({ where: { eventId: e.id, status: "CONFIRMED" } }));
+    const p = pricesFor(after, c.nonMembers, c.members)!;
+    expect(after.lockedPriceMember).toBe(p.member);
+    expect(after.lockedPriceNonMember).toBe(p.nonMember);
+    expect(p.nonMember).toBeGreaterThanOrEqual(locked.lockedPriceNonMember!);
   });
 
   it("the regular check also moves girls who became members to the member price", async () => {

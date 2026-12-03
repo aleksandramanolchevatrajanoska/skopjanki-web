@@ -131,4 +131,8 @@ describe("events without a date yet (stay tuned)", () => {
     expect(formatDateTime(i.startsAt, "mk")).toBe("Датум наскоро · stay tuned");
     expect(isDateTba(skopjeLocalToDate("2026-12-14T20:00"))).toBe(false);
   });
+  it("2600 MKD, 33% off for members, no captain: 7 members + 1 non-member", () => {
+    expect(splitPrices(2600, 1, 7, 33)).toEqual({ member: 310, nonMember: 460 });
+    expect(splitPrices(2600, 2, 6, 33)).toEqual({ member: 290, nonMember: 440 });
+  });
 });

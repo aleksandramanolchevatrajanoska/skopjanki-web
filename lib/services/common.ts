@@ -1,4 +1,4 @@
-import type { Event, Prisma, PrismaClient, Reservation, User } from "@prisma/client";
+import type { Event, Prisma, PrismaClient, Reservation, ReservationStatus, User } from "@prisma/client";
 import { sendMail, type Mail } from "../email";
 import { hasCaptainSeat, pricesFor, splitPrices, type Prices } from "../pricing";
 import { isMember } from "../membership";
@@ -104,20 +104,29 @@ export async function lockPrices(tx: Tx, event: Event, now: Date): Promise<{ eve
 
 /**
  * A girl who signed up as a non-member and has since become a member pays the member price on her
- * coming terms, even after the price is locked (the locked member price applies to her).
+ * coming terms, even after the price is locked; a locked split is then shared again among everyone.
  * Fusion is paid online at sign-up, so it is left as it is.
  */
 export async function upgradeNewMembers(db: Tx | Db, now: Date, userId?: string) {
-  const res = await db.reservation.updateMany({
-    where: {
-      isMember: false,
-      status: { in: ["CONFIRMED", "OFFERED", "PENDING_PAYMENT"] },
-      event: { kind: { not: "FUSION" }, startsAt: { gt: now } },
-      user: { ...(userId ? { id: userId } : {}), OR: [{ isOwner: true }, { memberUntil: { gt: now } }] },
-    },
-    data: { isMember: true },
-  });
-  return res.count;
+  const where = {
+    isMember: false,
+    status: { in: ["CONFIRMED", "OFFERED", "PENDING_PAYMENT"] as ReservationStatus[] },
+    event: { kind: { not: "FUSION" as const }, startsAt: { gt: now } },
+    user: { ...(userId ? { id: userId } : {}), OR: [{ isOwner: true }, { memberUntil: { gt: now } }] },
+  };
+  const found = await db.reservation.findMany({ where, select: { id: true, eventId: true } });
+  if (!found.length) return 0;
+  await db.reservation.updateMany({ where: { id: { in: found.map((r) => r.id) } }, data: { isMember: true } });
+  // A locked split price is shared again: one more member means less money in, so the shares move.
+  for (const eventId of new Set(found.map((r) => r.eventId))) {
+    const e = await db.event.findUniqueOrThrow({ where: { id: eventId } });
+    if (!e.lockedAt || e.pricingMode !== "SPLIT") continue;
+    const rs = await db.reservation.findMany({ where: { eventId, status: "CONFIRMED" } });
+    const c = payingCounts(e, rs);
+    const p = c.members + c.nonMembers > 0 ? pricesFor(e, c.nonMembers, c.members) : null;
+    if (p) await db.event.update({ where: { id: eventId }, data: { lockedPriceMember: p.member, lockedPriceNonMember: p.nonMember } });
+  }
+  return found.length;
 }
 
 export type ReservationWithUser = Reservation & { user: User };

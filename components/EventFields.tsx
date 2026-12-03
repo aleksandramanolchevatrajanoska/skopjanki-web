@@ -86,17 +86,39 @@ export function EventFields({ locale, partners, businesses = [], e, owner }: { l
       <input id="instagramUrl" name="instagramUrl" type="url" defaultValue={e?.instagramUrl ?? ""} placeholder="https://www.instagram.com/p/..." />
       <label htmlFor="videoUrls">{t.videoLinks}</label>
       <textarea id="videoUrls" name="videoUrls" rows={2} defaultValue={(e?.videoUrls ?? []).join("\n")} placeholder={"https://www.instagram.com/reel/...\nhttps://youtube.com/shorts/..."} />
-      <label htmlFor="pricingMode">{t.pricingMode}</label>
-      <select id="pricingMode" name="pricingMode" defaultValue={e?.pricingMode ?? "SPLIT"}>
-        <option value="SPLIT">{t.modeSplit}</option>
-        <option value="PER_PERSON">{t.modePerPerson}</option>
-        {owner && <option value="ONLINE">{t.modeOnline}</option>}
-      </select>
-      <div className="two">
-        <div><label htmlFor="totalCost">{t.totalCost}</label><input id="totalCost" name="totalCost" type="number" min={0} defaultValue={e?.totalCost ?? ""} /></div>
-        <div><label htmlFor="priceNonMember">{t.priceNonMemberLabel}</label><input id="priceNonMember" name="priceNonMember" type="number" min={0} defaultValue={e?.priceNonMember ?? ""} /></div>
-        <div><label htmlFor="priceMember">{t.priceMemberLabel} <span className="meta">({t.priceMemberHint})</span></label><input id="priceMember" name="priceMember" type="number" min={0} defaultValue={e?.priceMember ?? ""} /></div>
-      </div>
+      {owner ? (
+        <>
+          <label htmlFor="pricingMode">{t.pricingMode}</label>
+          <select id="pricingMode" name="pricingMode" defaultValue={e?.pricingMode ?? "SPLIT"}>
+            <option value="SPLIT">{t.modeSplit}</option>
+            <option value="PER_PERSON">{t.modePerPerson}</option>
+            <option value="ONLINE">{t.modeOnline}</option>
+          </select>
+          <div className="two">
+            <div><label htmlFor="totalCost">{t.totalCost}</label><input id="totalCost" name="totalCost" type="number" min={0} defaultValue={e?.totalCost ?? ""} /></div>
+            <div><label htmlFor="priceNonMember">{t.priceNonMemberLabel}</label><input id="priceNonMember" name="priceNonMember" type="number" min={0} defaultValue={e?.priceNonMember ?? ""} /></div>
+            <div><label htmlFor="priceMember">{t.priceMemberLabel} <span className="meta">({t.priceMemberHint})</span></label><input id="priceMember" name="priceMember" type="number" min={0} defaultValue={e?.priceMember ?? ""} /></div>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* A member's plan: one amount, the same for every girl; she is the captain and takes part free. */}
+          <div className="two">
+            <div>
+              <label htmlFor="pricingMode">{t.planPriceKind}</label>
+              <select id="pricingMode" name="pricingMode" defaultValue={e?.pricingMode === "PER_PERSON" ? "PER_PERSON" : "SPLIT"}>
+                <option value="SPLIT">{t.planPriceTotal}</option>
+                <option value="PER_PERSON">{t.planPricePerGirl}</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="price">{t.planPriceAmount}</label>
+              <input id="price" name="price" type="number" min={0} placeholder="0" defaultValue={(e?.pricingMode === "PER_PERSON" ? e?.priceNonMember : e?.totalCost) ?? ""} />
+            </div>
+          </div>
+          <p className="meta">{t.planPriceHint}</p>
+        </>
+      )}
     </>
   );
 }
@@ -125,9 +147,12 @@ export function readEventForm(form: FormData): EventInput {
     durationMin: int(form.get("durationMin")),
     membersOnly: form.get("membersOnly") === "on",
     pricingMode: (str(form.get("pricingMode")) || "SPLIT") as PricingMode,
-    totalCost: int(form.get("totalCost")),
-    priceNonMember: int(form.get("priceNonMember")),
-    priceMember: int(form.get("priceMember")),
+    ...(form.has("price")
+      ? // A member's plan: one amount, either for the whole activity (shared) or per girl.
+        str(form.get("pricingMode")) === "PER_PERSON"
+        ? { totalCost: null, priceNonMember: int(form.get("price")) ?? 0, priceMember: null }
+        : { totalCost: int(form.get("price")) ?? 0, priceNonMember: null, priceMember: null }
+      : { totalCost: int(form.get("totalCost")), priceNonMember: int(form.get("priceNonMember")), priceMember: int(form.get("priceMember")) }),
   };
 }
 

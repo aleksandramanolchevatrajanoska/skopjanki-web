@@ -199,6 +199,26 @@ describe("editing events", () => {
     expect((await db.event.findUniqueOrThrow({ where: { id: p.id } })).title).toBe("Sunrise run");
   });
 
+  it("a member's plan without a partner: one amount, everyone pays the same, she plays free", async () => {
+    const { proposePlan } = await import("@/lib/services/events");
+    const { readEventForm } = await import("@/components/EventFields");
+    const { priceRange } = await import("@/lib/pricing");
+    await girl({ owner: true });
+    const m = await girl({ member: true });
+    const f = new FormData();
+    f.set("title", "Одбојка на плажа"); f.set("startsAt", "2030-06-01T18:00"); f.set("pricingMode", "SPLIT"); f.set("price", "1200");
+    const input = readEventForm(f);
+    expect(input).toMatchObject({ totalCost: 1200, priceNonMember: null, priceMember: null });
+    const { kind: _k, ...rest } = input;
+    const p = await proposePlan(db, m.id, { ...rest, minSpots: 2, maxSpots: 8 }, T0);
+    expect(p.memberDiscountPct).toBe(0);
+    const r = priceRange(p, 2, 2)!; // 4 girls paying, the captain free
+    expect(r.member).toEqual(r.nonMember);
+    const g = new FormData();
+    g.set("title", "Ски"); g.set("startsAt", "2030-06-01T18:00"); g.set("pricingMode", "PER_PERSON"); g.set("price", "500");
+    expect(readEventForm(g)).toMatchObject({ pricingMode: "PER_PERSON", totalCost: null, priceNonMember: 500, priceMember: null });
+  });
+
   it("the organiser can remove the captain of a member plan; she stays in but loses captain rights", async () => {
     const { editEvent, proposePlan, canEditEvent } = await import("@/lib/services/events");
     const { removeCaptain } = await import("@/lib/services/captains");

@@ -57,8 +57,32 @@ export async function addNote(db: Db, userId: string, eventId: string, body: str
   const note = await db.eventNote.create({ data: { eventId, userId, body: text, parentId } });
   await alertCaptain(db, eventId, userId);
   const [author, ev] = await Promise.all([db.user.findUnique({ where: { id: userId } }), db.event.findUnique({ where: { id: eventId }, select: { title: true } })]);
+  if (author?.isOwner) await mailChatToGirls(db, eventId, userId, ev?.title ?? "", text);
   await tellOwner(db, author, `Порака во чатот: ${author?.name} · ${ev?.title}`, `${author?.name}${parentId ? " (одговор)" : ""}:\n\n${text}\n\n${appUrl(`/app/events/${eventId}#notes`)}`);
   return note;
+}
+
+/**
+ * A message the organiser writes in the event chat goes by email to every girl who is in
+ * (each gets her own copy), so nobody misses it.
+ */
+async function mailChatToGirls(db: Db, eventId: string, authorId: string, title: string, text: string) {
+  const girls = await db.reservation.findMany({
+    where: { eventId, status: { in: ["CONFIRMED", "OFFERED", "PENDING_PAYMENT"] }, userId: { not: authorId } },
+    include: { user: { select: { email: true } } },
+  });
+  const captain = await db.event.findUnique({ where: { id: eventId }, select: { captain: { select: { id: true, email: true } } } });
+  const to = [...new Set([...girls.map((g) => g.user.email), ...(captain?.captain && captain.captain.id !== authorId ? [captain.captain.email] : [])])];
+  if (!to.length) return;
+  await flush([{
+    to,
+    subject: `Порака од Скопјанки: ${title}`,
+    text: `${text}
+
+—
+Порака во чатот на „${title}“. Одговори во чатот:
+${appUrl(`/app/events/${eventId}#notes`)}`,
+  }]);
 }
 
 export const CHAT_ALERT_EVERY_MS = 60 * 60 * 1000;

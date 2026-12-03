@@ -134,3 +134,23 @@ describe("delete my data", () => {
     expect(await code(deleteAccount(db, sub.id, T0))).toBe("CANCEL_MEMBERSHIP_FIRST");
   });
 });
+
+describe("event chat: the organiser's messages go by email to the girls who are in", () => {
+  it("every girl signed up gets the organiser's message; a girl's own message does not go to everyone", async () => {
+    const { addNote } = await import("@/lib/services/eventdesk");
+    const owner = await girl({ owner: true });
+    const a = await girl({ member: true });
+    const b = await girl({ member: true });
+    const out = await girl({ member: true });
+    const e = await weekly(owner.id);
+    await reserve(db, a.id, e.id, T0);
+    await reserve(db, b.id, e.id, T0);
+    await addNote(db, owner.id, e.id, "Девојки, носете пешкир!");
+    const mail = await db.emailLog.findFirstOrThrow({ where: { subject: { startsWith: "Порака од Скопјанки" } } });
+    expect(mail.to.split(",").sort()).toEqual([a.email, b.email].sort());
+    expect(mail.body).toContain("носете пешкир");
+    expect(mail.to).not.toContain(out.email);
+    await addNote(db, a.id, e.id, "Супер!");
+    expect(await db.emailLog.count({ where: { subject: { startsWith: "Порака од Скопјанки" } } })).toBe(1);
+  });
+});

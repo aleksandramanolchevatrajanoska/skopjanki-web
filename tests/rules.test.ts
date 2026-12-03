@@ -89,6 +89,22 @@ describe("weekly cash rules", () => {
     expect(mails).toHaveLength(10);
   });
 
+  it("after the lock the price goes down when more girls join, and never up when one leaves", async () => {
+    const { lockPrices } = await import("@/lib/services/common");
+    const { loadEventCards } = await import("@/lib/views");
+    const { e, non } = await tenGirls();
+    await runLifecycle(db, new Date(e.startsAt.getTime() - 47 * 3600_000)); // 310 / 250 for 9 paying
+    const extra = await girl({ member: true });
+    await reserve(db, extra.id, e.id, new Date(e.startsAt.getTime() - 40 * 3600_000));
+    const [card] = await loadEventCards({ id: e.id }, extra.id);
+    expect(card.range!.member[0]).toBeLessThan(250);
+    const lower = await db.$transaction(async (tx) => (await lockPrices(tx, await tx.event.findUniqueOrThrow({ where: { id: e.id } }), new Date())).prices);
+    expect(lower.member).toBe(card.range!.member[0]);
+    await cancelReservation(db, non[0].id, e.id, new Date(e.startsAt.getTime() - 30 * 3600_000));
+    const after = await db.event.findUniqueOrThrow({ where: { id: e.id } });
+    expect(after.lockedPriceMember).toBe(lower.member);
+  });
+
   it("cancel 48h+ before: nothing owed. Later: she owes her part to the club", async () => {
     const { e, members, non } = await tenGirls();
     const early = await cancelReservation(db, non[0].id, e.id, new Date(e.startsAt.getTime() - 49 * 3600_000));

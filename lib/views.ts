@@ -1,7 +1,7 @@
 import type { Event, Partner, Prisma, Reservation, User } from "@prisma/client";
 import { prisma } from "./db";
-import { priceRange, type PriceRange } from "./pricing";
-import { earlyAccessEnds, payingCounts } from "./services/common";
+import { priceRange, pricesFor, type PriceRange } from "./pricing";
+import { earlyAccessEnds, lockedLower, payingCounts } from "./services/common";
 
 export type EventCard = Event & {
   partner: Partner | null;
@@ -50,7 +50,14 @@ export async function loadEventCards(where: Prisma.EventWhereInput, userId: stri
     const c = payingCounts(e, e.reservations);
     const range =
       e.lockedPriceMember != null && e.lockedPriceNonMember != null
-        ? { nonMember: [e.lockedPriceNonMember, e.lockedPriceNonMember] as [number, number], member: [e.lockedPriceMember, e.lockedPriceMember] as [number, number], fixed: true }
+        ? (() => {
+            // Frozen 48h before, but lower if more girls joined since.
+            const p = lockedLower(
+              { member: e.lockedPriceMember, nonMember: e.lockedPriceNonMember },
+              e.pricingMode === "SPLIT" && c.members + c.nonMembers > 0 ? pricesFor(e, c.nonMembers, c.members) : null,
+            );
+            return { nonMember: [p.nonMember, p.nonMember] as [number, number], member: [p.member, p.member] as [number, number], fixed: true };
+          })()
         : priceRange(e, c.nonMembers, c.members);
     const { reservations, poster, photos, ...rest } = e;
     return {

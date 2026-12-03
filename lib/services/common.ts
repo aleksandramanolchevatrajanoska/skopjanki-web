@@ -60,14 +60,30 @@ export function payingCounts(e: Pick<Event, "captainId" | "kind">, rs: Pick<Rese
   return { members, nonMembers };
 }
 
+/** The frozen price, or today's split if more girls joined since and it came out lower. */
+export function lockedLower(locked: Prices, current: Prices | null): Prices {
+  if (!current) return locked;
+  return { member: Math.min(locked.member, current.member), nonMember: Math.min(locked.nonMember, current.nonMember) };
+}
+
 export function priceForGirl(p: Prices, member: boolean) {
   return member ? p.member : p.nonMember;
 }
 
-/** Freezes the cash price for a weekly-type event (48h before by default). Idempotent. */
+/**
+ * Freezes the cash price for a weekly-type event (48h before by default). After that the price
+ * never goes up (someone leaving does not make it dearer), but it goes down when more girls join.
+ */
 export async function lockPrices(tx: Tx, event: Event, now: Date): Promise<{ event: Event; prices: Prices }> {
   if (event.lockedAt && event.lockedPriceMember != null && event.lockedPriceNonMember != null) {
-    return { event, prices: { member: event.lockedPriceMember, nonMember: event.lockedPriceNonMember } };
+    const locked = { member: event.lockedPriceMember, nonMember: event.lockedPriceNonMember };
+    const rs = await tx.reservation.findMany({ where: { eventId: event.id, status: "CONFIRMED" } });
+    const c = payingCounts(event, rs);
+    const nowPrices = event.pricingMode === "SPLIT" && c.members + c.nonMembers > 0 ? pricesFor(event, c.nonMembers, c.members) : null;
+    const lower = lockedLower(locked, nowPrices);
+    if (lower.member === locked.member && lower.nonMember === locked.nonMember) return { event, prices: locked };
+    const updated = await tx.event.update({ where: { id: event.id }, data: { lockedPriceMember: lower.member, lockedPriceNonMember: lower.nonMember } });
+    return { event: updated, prices: lower };
   }
   const rs = await tx.reservation.findMany({ where: { eventId: event.id, status: "CONFIRMED" }, include: { user: true } });
   for (const r of rs) {

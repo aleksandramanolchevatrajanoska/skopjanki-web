@@ -38,8 +38,10 @@ export async function seatsTaken(tx: Tx, eventId: string, now: Date) {
   return tx.reservation.count({ where: seatTakenWhere(eventId, now) });
 }
 
-export function earlyAccessEnds(e: Pick<Event, "publishedAt" | "memberEarlyHours">) {
-  return e.publishedAt ? new Date(e.publishedAt.getTime() + e.memberEarlyHours * HOUR) : null;
+/** End of the members' first hours. A member's own plan has none: everyone can join straight away. */
+export function earlyAccessEnds(e: Pick<Event, "publishedAt" | "memberEarlyHours" | "kind">) {
+  if (!e.publishedAt) return null;
+  return new Date(e.publishedAt.getTime() + (e.kind === "MEMBER_PLAN" ? 0 : e.memberEarlyHours) * HOUR);
 }
 
 export function lockTime(e: Pick<Event, "startsAt" | "lockHours">) {

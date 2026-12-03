@@ -219,6 +219,19 @@ describe("editing events", () => {
     expect(readEventForm(g)).toMatchObject({ pricingMode: "PER_PERSON", totalCost: null, priceNonMember: 500, priceMember: null });
   });
 
+  it("a member's plan has no members-first window: a non-member gets a seat at once", async () => {
+    const { proposePlan, decidePlan } = await import("@/lib/services/events");
+    const { reserve } = await import("@/lib/services/reservations");
+    const owner = await girl({ owner: true });
+    const m = await girl({ member: true });
+    const non = await girl();
+    const plan = { title: "Run", startsAt: new Date(T0.getTime() + 5 * 86400_000), minSpots: 2, maxSpots: 8, pricingMode: "PER_PERSON" as const, priceNonMember: 0 };
+    const p = await proposePlan(db, m.id, plan, T0);
+    await decidePlan(db, p.id, true, T0);
+    const r = await reserve(db, non.id, p.id, new Date(T0.getTime() + 3600_000));
+    expect(r.status).toBe("CONFIRMED");
+  });
+
   it("the organiser can remove the captain of a member plan; she stays in but loses captain rights", async () => {
     const { editEvent, proposePlan, canEditEvent } = await import("@/lib/services/events");
     const { removeCaptain } = await import("@/lib/services/captains");

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { fromMinor, stripe } from "@/lib/stripe";
 import { confirmPayment } from "@/lib/services/reservations";
 import { nextMemberNumber } from "@/lib/services/users";
+import { upgradeNewMembers } from "@/lib/services/common";
 
 export const runtime = "nodejs";
 
@@ -33,6 +34,7 @@ async function syncSubscription(sub: Stripe.Subscription) {
       memberNumber: user.memberNumber ?? (active ? await nextMemberNumber(prisma) : null),
     },
   });
+  if (active) await upgradeNewMembers(prisma, new Date(), user.id);
 }
 
 export async function POST(req: NextRequest) {

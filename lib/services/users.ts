@@ -3,7 +3,7 @@ import { BACKGROUNDS } from "../i18n";
 import { appUrl } from "../email";
 import { isOwnerEmail } from "../membership";
 import { normalizeEmailPlain } from "./util";
-import { AppError, flush, ownerEmailsFromDb, type Db, type Outbox } from "./common";
+import { AppError, flush, ownerEmailsFromDb, upgradeNewMembers, type Db, type Outbox } from "./common";
 
 export type JoinInput = {
   name: string;
@@ -85,10 +85,12 @@ export async function setMembership(db: Db, userId: string, until: Date | null) 
   const u = await db.user.findUniqueOrThrow({ where: { id: userId } });
   let memberNumber = u.memberNumber;
   if (until && memberNumber == null) memberNumber = await nextMemberNumber(db);
-  return db.user.update({
+  const updated = await db.user.update({
     where: { id: userId },
     data: { memberUntil: until, memberNumber, ...(until ? { membershipRequestedAt: null } : {}) },
   });
+  if (until) await upgradeNewMembers(db, new Date(), userId);
+  return updated;
 }
 
 /** The organiser corrects a girl's profile: name, email, phone, Instagram, short bio, skills, background. */

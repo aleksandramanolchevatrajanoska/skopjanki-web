@@ -105,6 +105,29 @@ describe("weekly cash rules", () => {
     expect(after.lockedPriceMember).toBe(lower.member);
   });
 
+  it("a girl who becomes a member after the lock pays the locked member price; nobody else's price goes up", async () => {
+    const { setMembership } = await import("@/lib/services/users");
+    const { e, non } = await tenGirls();
+    const t = new Date(e.startsAt.getTime() - 47 * 3600_000);
+    await runLifecycle(db, t);
+    const locked = await db.event.findUniqueOrThrow({ where: { id: e.id } });
+    await setMembership(db, non[0].id, new Date(e.startsAt.getTime() + 30 * DAY));
+    const r = await db.reservation.findUniqueOrThrow({ where: { eventId_userId: { eventId: e.id, userId: non[0].id } } });
+    expect(r.isMember).toBe(true);
+    await runLifecycle(db, new Date(t.getTime() + 3600_000));
+    const after = await db.event.findUniqueOrThrow({ where: { id: e.id } });
+    expect(after.lockedPriceMember).toBe(locked.lockedPriceMember);
+    expect(after.lockedPriceNonMember).toBe(locked.lockedPriceNonMember);
+  });
+
+  it("the regular check also moves girls who became members to the member price", async () => {
+    const { upgradeNewMembers } = await import("@/lib/services/common");
+    const { e, non } = await tenGirls();
+    await db.user.update({ where: { id: non[1].id }, data: { memberUntil: new Date(e.startsAt.getTime() + 30 * DAY) } });
+    expect(await upgradeNewMembers(db, T0)).toBe(1);
+    expect((await db.reservation.findUniqueOrThrow({ where: { eventId_userId: { eventId: e.id, userId: non[1].id } } })).isMember).toBe(true);
+  });
+
   it("cancel 48h+ before: nothing owed. Later: she owes her part to the club", async () => {
     const { e, members, non } = await tenGirls();
     const early = await cancelReservation(db, non[0].id, e.id, new Date(e.startsAt.getTime() - 49 * 3600_000));

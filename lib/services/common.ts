@@ -102,6 +102,24 @@ export async function lockPrices(tx: Tx, event: Event, now: Date): Promise<{ eve
   return { event: updated, prices };
 }
 
+/**
+ * A girl who signed up as a non-member and has since become a member pays the member price on her
+ * coming terms, even after the price is locked (the locked member price applies to her).
+ * Fusion is paid online at sign-up, so it is left as it is.
+ */
+export async function upgradeNewMembers(db: Tx | Db, now: Date, userId?: string) {
+  const res = await db.reservation.updateMany({
+    where: {
+      isMember: false,
+      status: { in: ["CONFIRMED", "OFFERED", "PENDING_PAYMENT"] },
+      event: { kind: { not: "FUSION" }, startsAt: { gt: now } },
+      user: { ...(userId ? { id: userId } : {}), OR: [{ isOwner: true }, { memberUntil: { gt: now } }] },
+    },
+    data: { isMember: true },
+  });
+  return res.count;
+}
+
 export type ReservationWithUser = Reservation & { user: User };
 
 export async function ownerEmailsFromDb(db: Tx | Db) {

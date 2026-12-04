@@ -84,6 +84,24 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
   return res;
 }
 
+/**
+ * A girl leaves in the last 24 hours (her request approved, or the organiser takes her off): she owes
+ * her part to the club, and the girls who are left share the whole court. Returns what she owes.
+ */
+export async function chargeLateLeave(tx: Tx, event: Event, r: { userId: string; isMember: boolean }, now: Date) {
+  if (event.kind === "FUSION" || event.pricingMode === "ONLINE" || event.captainId === r.userId) return 0;
+  if (!changesLocked(event, now)) return 0;
+  const { prices } = await lockPrices(tx, event, now);
+  const debt = r.isMember ? prices.member : prices.nonMember;
+  if (debt > 0)
+    await tx.debt.upsert({
+      where: { userId_eventId: { userId: r.userId, eventId: event.id } },
+      create: { userId: r.userId, eventId: event.id, amount: debt, reason: "LATE_CANCEL" },
+      update: { amount: debt, reason: "LATE_CANCEL", waivedAt: null, paidAt: null },
+    });
+  return debt;
+}
+
 /** When a free seat is taken again after a late cancellation, the late canceller is let off. */
 async function handleReplacement(tx: Tx, event: Event, now: Date, out: Outbox) {
   const late = await tx.reservation.findFirst({
@@ -359,9 +377,13 @@ export async function requestLeave(db: Db, userId: string, eventId: string, reas
   }]);
 }
 
-/** The organiser or the captain decides. Approved: she is off the list with nothing owed and the seat goes to the waiting list. */
+/**
+ * The organiser or the captain decides. Approved: she is off the list, her part is a debt to the club
+ * (paid next time) and the court is shared among the girls left; the seat goes to the waiting list.
+ */
 export async function decideLeave(db: Db, actorId: string, reservationId: string, approve: boolean, now = new Date()) {
   const out: Outbox = [];
+  let approvedDebt = 0;
   await db.$transaction(async (tx) => {
     const r = await tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, include: { user: true } });
     await lockEventRow(tx, r.eventId);
@@ -370,9 +392,11 @@ export async function decideLeave(db: Db, actorId: string, reservationId: string
     if (!r.leaveRequestedAt || r.status !== "CONFIRMED") throw new AppError("NOT_FOUND");
     const mk = r.user.locale !== "en";
     if (approve) {
-      await tx.reservation.update({ where: { id: r.id }, data: { status: "CANCELLED", cancelledAt: now, lateCancel: false, leaveRequestedAt: null } });
+      const owes = await chargeLateLeave(tx, event, r, now);
+      await tx.reservation.update({ where: { id: r.id }, data: { status: "CANCELLED", cancelledAt: now, lateCancel: owes > 0, leaveRequestedAt: null } });
+      await reshareLocked(tx, event.id); // the girls left share the whole court
       await offerNext(tx, event, now, out);
-      await reshareLocked(tx, event.id); // nobody owes her part, so it is shared again
+      approvedDebt = owes;
     } else {
       await tx.reservation.update({ where: { id: r.id }, data: { leaveRequestedAt: null } });
     }
@@ -394,10 +418,10 @@ export async function decideLeave(db: Db, actorId: string, reservationId: string
       subject: mk ? `${approve ? "Откажувањето е одобрено" : "Откажувањето не е одобрено"}: ${event.title}` : `${approve ? "You're off the list" : "Leave not approved"}: ${event.title}`,
       text: mk
         ? approve
-          ? `Здраво ${r.user.name}, те тргнавме од „${event.title}“. Не должиш ништо. Се гледаме следниот пат!`
+          ? `Здраво ${r.user.name}, те тргнавме од „${event.title}“.${approvedDebt ? ` Бидејќи е во последните 24 часа, твојот дел (${approvedDebt} ден.) го плаќаш следниот пат. Ако некоја го земе твоето место, не должиш ништо.` : " Не должиш ништо."} Се гледаме следниот пат!`
           : `Здраво ${r.user.name}, барањето да се откажеш од „${event.title}“ не е одобрено, па и понатаму си на листата.${oweMk}\n\nАко имаш прашање, пиши ни.\n${appUrl(`/app/events/${event.id}`)}`
         : approve
-          ? `Hi ${r.user.name}, you're off the list for "${event.title}". You owe nothing. See you next time!`
+          ? `Hi ${r.user.name}, you're off the list for "${event.title}".${approvedDebt ? ` As it's the last 24 hours, your part (${approvedDebt} MKD) is yours to pay next time. If someone takes your place, you owe nothing.` : " You owe nothing."} See you next time!`
           : `Hi ${r.user.name}, your request to leave "${event.title}" was not approved, so you're still on the list.${oweEn}\n\nWrite to us with any question.\n${appUrl(`/app/events/${event.id}`)}`,
     });
   });

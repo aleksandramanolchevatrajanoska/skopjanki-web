@@ -288,7 +288,7 @@ describe("partner applications", () => {
 });
 
 describe("last 24 hours", () => {
-  it("sign-ups stay open; leaving needs approval and then costs nothing", async () => {
+  it("sign-ups stay open; leaving needs approval, and then she owes her part", async () => {
     const owner = await girl({ owner: true });
     const e = await weekly(owner.id, { minSpots: 1, maxSpots: 4 });
     const [a, b] = [await girl(), await girl()];
@@ -302,7 +302,7 @@ describe("last 24 hours", () => {
     expect(await code(decideLeave(db, b.id, r.id, true, in20h))).toBe("FORBIDDEN"); // only organiser or captain
     await decideLeave(db, owner.id, r.id, true, in20h);
     expect((await db.reservation.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("CANCELLED");
-    expect(await db.debt.count({ where: { userId: a.id } })).toBe(0);
+    expect(await db.debt.count({ where: { userId: a.id, reason: "LATE_CANCEL" } })).toBe(1);
   });
 
   it("approved leave or the organiser taking a girl off: the locked split is shared again", async () => {
@@ -322,6 +322,14 @@ describe("last 24 hours", () => {
     await removeParticipant(db, owner.id, e.id, gs[1].id, in20h);
     const p2 = (await db.event.findUniqueOrThrow({ where: { id: e.id } })).lockedPriceNonMember!;
     expect(p2).toBeGreaterThan(p3);
+    const owed = await db.debt.findMany({ where: { eventId: e.id }, orderBy: { amount: "asc" } });
+    expect(owed.map((d) => d.userId).sort()).toEqual([gs[0].id, gs[1].id].sort());
+    expect(owed.map((d) => d.amount)).toEqual([p4, p3]); // each owes her part at the moment she left
+    // Taken off earlier than 24 hours before: nothing owed.
+    const e2 = await weekly(owner.id, { minSpots: 1, maxSpots: 10 });
+    await reserve(db, gs[2].id, e2.id, T0);
+    await removeParticipant(db, owner.id, e2.id, gs[2].id, T0);
+    expect(await db.debt.count({ where: { eventId: e2.id } })).toBe(0);
   });
 
   it("declined: her email says her part stays hers if she does not come", async () => {

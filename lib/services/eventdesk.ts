@@ -1,6 +1,7 @@
 import { appUrl } from "../email";
 import { formatDateTime } from "../time";
-import { AppError, flush, reshareLocked, tellOwner, type Db } from "./common";
+import { AppError, flush, lockEventRow, reshareLocked, tellOwner, type Db } from "./common";
+import { chargeLateLeave } from "./reservations";
 
 export const NOTE_MAX = 1000;
 
@@ -139,9 +140,14 @@ export async function removeParticipant(db: Db, actorId: string, eventId: string
   const { manager, e } = await load(db, actorId, eventId);
   if (!manager) throw new AppError("FORBIDDEN");
   if (userId === e.captainId) throw new AppError("BAD_INPUT");
-  await db.$transaction([
-    db.reservation.updateMany({ where: { eventId, userId }, data: { status: "CANCELLED", cancelledAt: now, lateCancel: false } }),
-    db.debt.deleteMany({ where: { eventId, userId, paidAt: null } }),
-  ]);
-  await reshareLocked(db, eventId); // nobody owes her part, so it is shared again
+  await db.$transaction(async (tx) => {
+    await lockEventRow(tx, eventId);
+    const ev = await tx.event.findUniqueOrThrow({ where: { id: eventId } });
+    const r = await tx.reservation.findUnique({ where: { eventId_userId: { eventId, userId } } });
+    // In the last 24 hours she owes her part to the club; earlier she owes nothing.
+    const owes = r && r.status === "CONFIRMED" ? await chargeLateLeave(tx, ev, r, now) : 0;
+    if (!owes) await tx.debt.deleteMany({ where: { eventId, userId, paidAt: null } });
+    await tx.reservation.updateMany({ where: { eventId, userId }, data: { status: "CANCELLED", cancelledAt: now, lateCancel: owes > 0 } });
+    await reshareLocked(tx, eventId); // the girls left share the whole court
+  });
 }

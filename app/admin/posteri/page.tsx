@@ -15,7 +15,11 @@ const POSTERS = [
   ["10_membership", "Членарина"],
   ["11_captain", "Капитенка"],
   ["12_platform", "Што има на платформата"],
+  ["13_tenis-mesec", "Еден месец тенис · Pointer"],
 ] as const;
+
+/** Posters made only in Macedonian: the English tab shows the Macedonian one. */
+const MK_ONLY = new Set<string>(["13_tenis-mesec"]);
 
 /** The Instagram posters, to save on the phone or computer (Admin only). */
 export default async function Posters({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -33,7 +37,8 @@ export default async function Posters({ searchParams }: { searchParams: Promise<
       </nav>
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 16 }}>
         {POSTERS.map(([key, name], i) => {
-          const src = `/posteri/Skopjanki_${lang}_${key}.jpg`;
+          const l = MK_ONLY.has(key) ? "MK" : lang;
+          const src = `/posteri/Skopjanki_${l}_${key}.jpg`;
           return (
             <figure key={key} className="card" style={{ margin: 0, padding: 10 }}>
               <a href={src} target="_blank" rel="noopener noreferrer">
@@ -42,7 +47,7 @@ export default async function Posters({ searchParams }: { searchParams: Promise<
               </a>
               <figcaption className="between" style={{ marginTop: 8, gap: 8 }}>
                 <span><strong>{String(i + 1).padStart(2, "0")}</strong> <span className="meta">{name}</span></span>
-                <a className="btn sm pink" href={src} download={`Skopjanki_${lang}_${key}.jpg`}>Преземи</a>
+                <a className="btn sm pink" href={src} download={`Skopjanki_${l}_${key}.jpg`}>Преземи</a>
               </figcaption>
             </figure>
           );

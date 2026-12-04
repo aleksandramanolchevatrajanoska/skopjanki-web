@@ -302,4 +302,19 @@ describe("last 24 hours", () => {
     expect((await db.reservation.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("CANCELLED");
     expect(await db.debt.count({ where: { userId: a.id } })).toBe(0);
   });
+
+  it("declined: her email says her part stays hers if she does not come", async () => {
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id, { minSpots: 1, maxSpots: 4 });
+    const a = await girl();
+    await reserve(db, a.id, e.id, T0);
+    const in20h = new Date(e.startsAt.getTime() - 20 * 3600_000);
+    await runLifecycle(db, new Date(e.startsAt.getTime() - 47 * 3600_000)); // price locked
+    await requestLeave(db, a.id, e.id, "", in20h);
+    const r = await db.reservation.findFirstOrThrow({ where: { userId: a.id, eventId: e.id } });
+    await decideLeave(db, owner.id, r.id, false, in20h);
+    const ev = await db.event.findUniqueOrThrow({ where: { id: e.id } });
+    const mail = await db.emailLog.findFirstOrThrow({ where: { to: a.email, OR: [{ subject: { startsWith: "Leave not approved" } }, { subject: { startsWith: "Откажувањето не е одобрено" } }] } });
+    expect(mail.body).toMatch(new RegExp(`\\(${ev.lockedPriceNonMember} (MKD|ден\\.)\\)`));
+  });
 });

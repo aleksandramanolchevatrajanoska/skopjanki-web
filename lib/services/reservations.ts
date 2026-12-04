@@ -4,7 +4,7 @@ import { isMember, isMembersOnly, TRIAL_EVENTS } from "../membership";
 import { hasPrice, pricesFor } from "../pricing";
 import { DAY, HOUR, formatDateTime } from "../time";
 import {
-  AppError, flush, lockEventRow, lockPrices, lockTime, earlyAccessEnds, seatsTaken, ownerEmailsFromDb, trialEventsUsed,
+  AppError, payingCounts, flush, lockEventRow, lockPrices, lockTime, earlyAccessEnds, seatsTaken, ownerEmailsFromDb, trialEventsUsed,
   type Db, type Outbox, type Tx,
 } from "./common";
 
@@ -373,16 +373,29 @@ export async function decideLeave(db: Db, actorId: string, reservationId: string
     } else {
       await tx.reservation.update({ where: { id: r.id }, data: { leaveRequestedAt: null } });
     }
+    // Declined: tell her plainly that her part stays hers if she does not come (cash terms only).
+    let share: number | null = null;
+    if (!approve && event.kind !== "FUSION" && event.pricingMode !== "ONLINE") {
+      const rs = await tx.reservation.findMany({ where: { eventId: event.id, status: "CONFIRMED" } });
+      const c = payingCounts(event, rs);
+      const p =
+        event.lockedPriceMember != null && event.lockedPriceNonMember != null
+          ? { member: event.lockedPriceMember, nonMember: event.lockedPriceNonMember }
+          : pricesFor(event, c.nonMembers, c.members);
+      share = p ? (r.isMember ? p.member : p.nonMember) : null;
+    }
+    const oweMk = share != null ? `\n\nМестото е резервирано за тебе и цената е поделена на сите. Ако не дојдеш, твојот дел (${share} ден.) останува да го платиш следниот пат.` : "";
+    const oweEn = share != null ? `\n\nThe place is kept for you and the price is shared by everyone. If you don't come, your part (${share} MKD) is still yours to pay next time.` : "";
     out.push({
       to: r.user.email,
       subject: mk ? `${approve ? "Откажувањето е одобрено" : "Откажувањето не е одобрено"}: ${event.title}` : `${approve ? "You're off the list" : "Leave not approved"}: ${event.title}`,
       text: mk
         ? approve
           ? `Здраво ${r.user.name}, те тргнавме од „${event.title}“. Не должиш ништо. Се гледаме следниот пат!`
-          : `Здраво ${r.user.name}, барањето да се откажеш од „${event.title}“ не е одобрено, па и понатаму си на листата. Ако имаш прашање, пиши ни.\n${appUrl(`/app/events/${event.id}`)}`
+          : `Здраво ${r.user.name}, барањето да се откажеш од „${event.title}“ не е одобрено, па и понатаму си на листата.${oweMk}\n\nАко имаш прашање, пиши ни.\n${appUrl(`/app/events/${event.id}`)}`
         : approve
           ? `Hi ${r.user.name}, you're off the list for "${event.title}". You owe nothing. See you next time!`
-          : `Hi ${r.user.name}, your request to leave "${event.title}" was not approved, so you're still on the list. Write to us with any question.\n${appUrl(`/app/events/${event.id}`)}`,
+          : `Hi ${r.user.name}, your request to leave "${event.title}" was not approved, so you're still on the list.${oweEn}\n\nWrite to us with any question.\n${appUrl(`/app/events/${event.id}`)}`,
     });
   });
   await flush(out);

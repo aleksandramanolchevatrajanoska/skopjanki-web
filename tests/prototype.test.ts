@@ -79,6 +79,32 @@ describe("weekly letter", () => {
     expect(to).not.toContain(out.email);
   });
 
+  it("the organiser's message with formatting and pictures; members-only send", async () => {
+    const { composeWeekly, addWeeklyImage, sendWeekly, formatLetter } = await import("@/lib/services/weekly");
+    const { weekKey } = await import("@/lib/time");
+    const now = new Date("2026-12-01T10:00:00Z");
+    const wk = weekKey(now);
+    expect(formatLetter("# Здраво\r\n\r\n**Болд** и *курзив*\n\n- една\n- две\n\n<script>x</script> https://skopjanki.com"))
+      .toMatch(/26px.*Здраво.*<strong>Болд<\/strong> и <em>курзив<\/em>.*<li[^>]*>една<\/li>.*&lt;script&gt;.*href="https:\/\/skopjanki.com"/s);
+    await girl({ owner: true });
+    const mem = await girl({ member: true });
+    const non = await girl();
+    await db.weeklyLetter.create({ data: { weekKey: wk, title: "Декември", body: "", intro: "**Нов термин** за тенис!", extrasMembersOnly: true } });
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4b30000000049454e44ae426082", "hex");
+    const key = await addWeeklyImage(db, wk, "image/png", png);
+    const m = await composeWeekly(db, "mk", now, true);
+    expect(m.html).toContain("<strong>Нов термин</strong>");
+    expect(m.html).toContain(`/site-images/${key}`);
+    expect(m.text).toContain("Нов термин за тенис!");
+    const g = await composeWeekly(db, "mk", now, false);
+    expect(g.html).not.toContain("Нов термин");
+    expect(g.html).not.toContain(key);
+    expect(await sendWeekly(db, now, true, true)).toEqual({ sent: 2, skipped: false });
+    const to = (await db.emailLog.findMany({ where: { subject: { contains: "Декември" } } })).map((x) => x.to);
+    expect(to).toContain(mem.email);
+    expect(to).not.toContain(non.email);
+  });
+
   it("goes by itself on Monday to everyone, and on Wednesday a reminder to members only", async () => {
     const { runLifecycle } = await import("@/lib/services/lifecycle");
     const owner = await girl({ owner: true });

@@ -2,7 +2,8 @@ import { appUrl, sendMail } from "../email";
 import { dicts, type Locale } from "../i18n";
 import { DAY, dateToSkopjeLocal, formatDateTime, weekKey } from "../time";
 import { fmtRange, loadEventCards } from "../views";
-import type { Db } from "./common";
+import { AppError, type Db } from "./common";
+import { looksLikeImage, PHOTO_TYPES, POSTER_MAX_BYTES } from "./club";
 import { isMember } from "../membership";
 
 /** Events in the next 7 days, as the letter lists them. */
@@ -17,9 +18,37 @@ const SANS = "'Hanken Grotesk',Helvetica,Arial,sans-serif";
 function esc(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-function paras(s: string) {
-  return s.split(/\n{2,}/).map((p) => `<p style="margin:0 0 12px">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+/** Light formatting: **bold**, *italic*, "# " / "## " headings, "- " lists, links. Everything else is escaped. */
+function inline(s: string) {
+  return esc(s)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, (u) => `<a href="${u}" style="color:${C.plum};text-decoration:underline">${u.replace(/^https?:\/\//, "")}</a>`);
 }
+export function formatLetter(s: string) {
+  return s
+    .replace(/\r\n?/g, "\n")
+    .split(/\n{2,}/)
+    .map((block) => {
+      const lines = block.split("\n");
+      if (lines.every((l) => /^\s*[-•]\s+/.test(l)))
+        return `<ul style="margin:0 0 12px;padding-left:20px">${lines.map((l) => `<li style="margin:0 0 6px">${inline(l.replace(/^\s*[-•]\s+/, ""))}</li>`).join("")}</ul>`;
+      const h = /^(#{1,2})\s+(.*)$/.exec(lines[0]);
+      if (h) {
+        const size = h[1].length === 1 ? 26 : 20;
+        const head = `<p style="margin:6px 0 10px;font:400 ${size}px/1.2 ${SERIF};color:${C.plum}">${inline(h[2])}</p>`;
+        const rest = lines.slice(1).join("\n");
+        return head + (rest ? `<p style="margin:0 0 12px">${inline(rest).replace(/\n/g, "<br>")}</p>` : "");
+      }
+      return `<p style="margin:0 0 12px">${inline(block).replace(/\n/g, "<br>")}</p>`;
+    })
+    .join("");
+}
+/** The same text for the plain-text version of the email: the marks are taken out. */
+function plain(s: string) {
+  return s.replace(/\r\n?/g, "\n").replace(/\*\*(.+?)\*\*/g, "$1").replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1$2").replace(/^#{1,2}\s+/gm, "");
+}
+const paras = formatLetter;
 
 /**
  * The weekly letter. Members get the week's plans, the tips and the thought of the week;
@@ -36,6 +65,10 @@ export async function composeWeekly(db: Db, locale: Locale, now = new Date(), me
   const showTips = !midweek && member && tips.length > 0;
   const fact = (letter?.fact ?? "").trim();
   const showFact = !midweek && member && fact.length > 0;
+  const intro = (letter?.intro ?? "").trim();
+  const extrasOk = !midweek && (member || !letter?.extrasMembersOnly);
+  const showIntro = extrasOk && intro.length > 0;
+  const images = extrasOk ? letter?.images ?? [] : [];
   const lines = events.map((e) => {
     const where = e.partner?.name ?? e.place ?? "";
     const price = e.range ? ` · ${t.member} ${fmtRange(e.range.member)} / ${t.nonMember} ${fmtRange(e.range.nonMember)} MKD` : "";
@@ -45,11 +78,12 @@ export async function composeWeekly(db: Db, locale: Locale, now = new Date(), me
   const text = [
     t.weeklyHello,
     "",
+    ...(showIntro ? [plain(intro), ""] : []),
     t.weeklyThisWeek,
     lines.length ? lines.join("\n\n") : t.weeklyNoEvents,
     ...(showTips ? ["", `— ${t.weeklyTips} —`, ...tips.map((x) => `• ${x}`)] : []),
-    ...(showFact ? ["", `— ${t.weeklyFact} —`, fact] : []),
-    ...(showThought ? ["", `— ${t.weeklyThought}: ${letter!.title} —`, letter!.body] : []),
+    ...(showFact ? ["", `— ${t.weeklyFact} —`, plain(fact)] : []),
+    ...(showThought ? ["", `— ${t.weeklyThought}: ${letter!.title} —`, plain(letter!.body)] : []),
     ...(!midweek && !member && (letter?.body || tips.length || fact) ? ["", `${t.weeklyMembersOnly} ${t.weeklyBecomeMember}: ${appUrl("/app/membership")}`] : []),
     "",
     `${t.weeklyAll}: ${appUrl("/app")}`,
@@ -110,6 +144,8 @@ ${paras(fact)}</td></tr></table></td></tr>`
 <p style="margin:8px 0 0;font:600 11px/1.2 ${SANS};letter-spacing:.14em;text-transform:uppercase;color:${C.muted}">${esc(t.weeklyThisWeek)} · ${esc(wk)}</p>
 </td></tr>
 <tr><td style="padding:24px 0 18px;font:400 17px/1.55 ${SANS};color:${C.plum}">${esc(t.weeklyHello)}</td></tr>
+${showIntro ? `<tr><td style="padding:0 0 18px;font:400 16px/1.65 ${SANS};color:${C.plum}">${formatLetter(intro)}</td></tr>` : ""}
+${images.map((k) => `<tr><td style="padding:0 0 16px"><img src="${esc(appUrl(`/site-images/${k}`))}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:16px"></td></tr>`).join("")}
 <tr><td>${label(t.weeklyThisWeek)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${eventCards}</table></td></tr>
 ${tipsHtml}${factHtml}${thoughtHtml}${upsell}
 <tr><td align="center" style="padding:30px 0 10px">${btn(appUrl("/app"), t.weeklyAll, C.plum).replace(`color:${C.plum};text-decoration`, `color:${C.bg};text-decoration`)}</td></tr>
@@ -120,7 +156,7 @@ ${esc(t.weeklyOptOut)} <a href="${esc(appUrl("/app/profile"))}" style="color:${C
 }
 
 /** Sends this week's letter once (or again with force) to every approved girl who did not opt out. */
-export async function sendWeekly(db: Db, now = new Date(), force = false) {
+export async function sendWeekly(db: Db, now = new Date(), force = false, membersOnly = false) {
   const wk = weekKey(now);
   const existing = await db.weeklyLetter.findUnique({ where: { weekKey: wk } });
   if (existing?.sentAt && !force) return { sent: 0, skipped: true };
@@ -129,7 +165,8 @@ export async function sendWeekly(db: Db, now = new Date(), force = false) {
     select: { email: true, locale: true, isOwner: true, memberUntil: true },
   });
   const letters = new Map<string, Awaited<ReturnType<typeof composeWeekly>>>();
-  for (const g of girls) {
+  const to = membersOnly ? girls.filter((g) => isMember(g, now)) : girls;
+  for (const g of to) {
     const loc: Locale = g.locale === "mk" ? "mk" : "en";
     const member = isMember(g, now);
     const key = `${loc}:${member}`;
@@ -140,10 +177,10 @@ export async function sendWeekly(db: Db, now = new Date(), force = false) {
   }
   await db.weeklyLetter.upsert({
     where: { weekKey: wk },
-    create: { weekKey: wk, title: "", body: "", sentAt: now, sentCount: girls.length },
-    update: { sentAt: now, sentCount: girls.length },
+    create: { weekKey: wk, title: "", body: "", sentAt: now, sentCount: to.length },
+    update: { sentAt: now, sentCount: to.length },
   });
-  return { sent: girls.length, skipped: false };
+  return { sent: to.length, skipped: false };
 }
 
 function skopjeDayHour(now: Date) {
@@ -204,4 +241,39 @@ export async function sendWeeklyTest(db: Db, to: string, locale: Locale = "mk", 
     const { subject, text, html } = await composeWeekly(db, locale, now, member);
     await sendMail({ to, subject: `[TEST · ${member ? "членка" : "нечленка"}] ${subject}`, text, html });
   }
+}
+
+/* ---------- Pictures in the weekly letter (organiser) ---------- */
+
+export const WEEKLY_MAX_IMAGES = 8;
+
+export async function addWeeklyImage(db: Db, week: string, mime: string, data: Buffer) {
+  if (!/^\d{4}-W\d{2}$/.test(week)) throw new AppError("BAD_INPUT");
+  if (!PHOTO_TYPES.includes(mime) || !looksLikeImage(data, mime)) throw new AppError("PHOTO_TYPE");
+  if (data.length === 0 || data.length > POSTER_MAX_BYTES) throw new AppError("PHOTO_TOO_BIG");
+  const letter = await db.weeklyLetter.upsert({ where: { weekKey: week }, create: { weekKey: week, title: "", body: "" }, update: {} });
+  if (letter.images.length >= WEEKLY_MAX_IMAGES) throw new AppError("PHOTO_LIMIT");
+  const key = `weekly-${week}-${Date.now().toString(36)}`;
+  await db.siteImage.create({ data: { key, mime, data: new Uint8Array(data) } });
+  await db.weeklyLetter.update({ where: { weekKey: week }, data: { images: [...letter.images, key] } });
+  return key;
+}
+
+export async function removeWeeklyImage(db: Db, week: string, key: string) {
+  const letter = await db.weeklyLetter.findUnique({ where: { weekKey: week } });
+  if (!letter || !letter.images.includes(key)) throw new AppError("NOT_FOUND");
+  await db.weeklyLetter.update({ where: { weekKey: week }, data: { images: letter.images.filter((k) => k !== key) } });
+  await db.siteImage.deleteMany({ where: { key } });
+}
+
+/** Moves a picture one place up (-1) or down (+1). */
+export async function moveWeeklyImage(db: Db, week: string, key: string, dir: -1 | 1) {
+  const letter = await db.weeklyLetter.findUnique({ where: { weekKey: week } });
+  if (!letter) throw new AppError("NOT_FOUND");
+  const a = [...letter.images];
+  const i = a.indexOf(key);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= a.length) return;
+  [a[i], a[j]] = [a[j], a[i]];
+  await db.weeklyLetter.update({ where: { weekKey: week }, data: { images: a } });
 }

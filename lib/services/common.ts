@@ -73,8 +73,8 @@ export function priceForGirl(p: Prices, member: boolean) {
 }
 
 /**
- * Freezes the cash price for a weekly-type event (48h before by default). After that the price
- * never goes up (someone leaving does not make it dearer), but it goes down when more girls join.
+ * Freezes the cash price for a weekly-type event (48h before by default). After that it goes down
+ * when more girls join, and is shared again (up) when a girl leaves: the court is paid in full on the day.
  */
 export async function lockPrices(tx: Tx, event: Event, now: Date): Promise<{ event: Event; prices: Prices }> {
   if (event.lockedAt && event.lockedPriceMember != null && event.lockedPriceNonMember != null) {

@@ -89,7 +89,7 @@ describe("weekly cash rules", () => {
     expect(mails).toHaveLength(10);
   });
 
-  it("after the lock the price goes down when more girls join, and never up when one leaves", async () => {
+  it("after the lock the price goes down when more girls join, and up when one leaves late (she owes the club)", async () => {
     const { lockPrices } = await import("@/lib/services/common");
     const { loadEventCards } = await import("@/lib/views");
     const { e, non } = await tenGirls();
@@ -102,7 +102,8 @@ describe("weekly cash rules", () => {
     expect(lower.member).toBe(card.range!.member[0]);
     await cancelReservation(db, non[0].id, e.id, new Date(e.startsAt.getTime() - 30 * 3600_000));
     const after = await db.event.findUniqueOrThrow({ where: { id: e.id } });
-    expect(after.lockedPriceMember).toBe(lower.member);
+    expect(after.lockedPriceMember).toBeGreaterThan(lower.member);
+    expect(await db.debt.count({ where: { userId: non[0].id, reason: "LATE_CANCEL" } })).toBe(1);
   });
 
   it("a girl who becomes a member after the lock: the locked split is shared again", async () => {

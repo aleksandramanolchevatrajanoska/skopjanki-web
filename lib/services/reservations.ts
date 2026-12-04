@@ -176,6 +176,8 @@ export async function cancelReservation(db: Db, userId: string, eventId: string,
       data: { status: "CANCELLED", cancelledAt: now, lateCancel: late, holdUntil: null, offeredUntil: null },
     });
     if (credit > 0) await tx.user.update({ where: { id: userId }, data: { creditBalance: { increment: credit } } });
+    // The court is paid in full on the day: the girls who are left share it. Her part is a debt to the club.
+    if (late && event.kind !== "FUSION") await reshareLocked(tx, eventId);
     if (r.status !== "WAITLIST") await offerNext(tx, event, now, out);
     const who = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     await tellOrganiser(tx, event, who, late ? `Откажа доцна${debt ? ` (должи ${debt} ден.)` : ""}` : r.status === "WAITLIST" ? "Се тргна од листата на чекање" : "Откажа", now, out);

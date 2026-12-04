@@ -368,6 +368,19 @@ model SiteImage {
   updatedAt DateTime @updatedAt
 }
 
+/** A one-off email the organiser writes and sends when she wants (members or everyone). */
+model Mailout {
+  id        String    @id @default(cuid())
+  subject   String    @default("")
+  body      String    @default("")
+  images    String[]  @default([]) // SiteImage keys, in order
+  audience  String?   // MEMBERS | ALL, once sent
+  sentAt    DateTime?
+  sentCount Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
 /** Weekly letter to the girls: the week's events plus a thought the organiser writes. */
 model WeeklyLetter {
   weekKey   String    @id // ISO week, e.g. 2026-W49

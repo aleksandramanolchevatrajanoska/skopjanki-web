@@ -65,10 +65,10 @@ export async function composeWeekly(db: Db, locale: Locale, now = new Date(), me
   const showTips = !midweek && member && tips.length > 0;
   const fact = (letter?.fact ?? "").trim();
   const showFact = !midweek && member && fact.length > 0;
-  const intro = (letter?.intro ?? "").trim();
-  const extrasOk = !midweek && (member || !letter?.extrasMembersOnly);
-  const showIntro = extrasOk && intro.length > 0;
-  const images = extrasOk ? letter?.images ?? [] : [];
+  // The organiser's own message and pictures go as a separate one-off email (Mailout), not in this letter.
+  const intro = "";
+  const showIntro = false;
+  const images: string[] = [];
   const lines = events.map((e) => {
     const where = e.partner?.name ?? e.place ?? "";
     const price = e.range ? ` · ${t.member} ${fmtRange(e.range.member)} / ${t.nonMember} ${fmtRange(e.range.nonMember)} MKD` : "";
@@ -276,4 +276,94 @@ export async function moveWeeklyImage(db: Db, week: string, key: string, dir: -1
   if (i < 0 || j < 0 || j >= a.length) return;
   [a[i], a[j]] = [a[j], a[i]];
   await db.weeklyLetter.update({ where: { weekKey: week }, data: { images: a } });
+}
+
+/* ---------- One-off emails the organiser writes (Admin → Weekly → New message) ---------- */
+
+export const MAILOUT_MAX_IMAGES = 8;
+
+/** The draft she is working on: the latest one not sent yet (made when needed). */
+export async function mailoutDraft(db: Db) {
+  return (await db.mailout.findFirst({ where: { sentAt: null }, orderBy: { createdAt: "desc" } })) ?? db.mailout.create({ data: {} });
+}
+
+export function composeMailout(m: { subject: string; body: string; images: string[] }) {
+  const subject = m.subject.trim() || "Skopjanki";
+  const text = [plain(m.body.trim()), "", appUrl("/app"), "", dicts.mk.weeklyOptOut + " " + appUrl("/app/profile")].join("\n");
+  const html = `<!doctype html><html lang="mk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(subject)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Newsreader:ital,wght@0,400;1,400&display=swap" rel="stylesheet"></head>
+<body style="margin:0;padding:0;background:${C.bg}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg}"><tr><td align="center" style="padding:28px 14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
+<tr><td style="padding:0 0 22px;border-bottom:1px solid ${C.line}">
+<a href="${esc(appUrl("/"))}"><img src="${esc(appUrl("/logo.png"))}" alt="Skopjanki – Active Girls Club" width="170" style="display:block;width:170px;height:auto;border:0"></a>
+</td></tr>
+${m.subject.trim() ? `<tr><td style="padding:24px 0 6px;font:400 30px/1.15 ${SERIF};color:${C.plum}">${esc(m.subject.trim())}</td></tr>` : ""}
+<tr><td style="padding:14px 0 10px;font:400 16px/1.65 ${SANS};color:${C.plum}">${formatLetter(m.body.trim())}</td></tr>
+${m.images.map((k) => `<tr><td style="padding:0 0 16px"><img src="${esc(appUrl(`/site-images/${k}`))}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:16px"></td></tr>`).join("")}
+<tr><td align="center" style="padding:22px 0 10px"><a href="${esc(appUrl("/app"))}" style="display:inline-block;background:${C.plum};color:${C.bg};text-decoration:none;font:600 14px/1 ${SANS};padding:12px 18px;border-radius:999px">skopjanki.com</a></td></tr>
+<tr><td style="padding:22px 0 0;border-top:1px solid ${C.line};font:400 12px/1.6 ${SANS};color:${C.muted};text-align:center">
+${esc(dicts.mk.weeklyOptOut)} <a href="${esc(appUrl("/app/profile"))}" style="color:${C.muted}">${esc(appUrl("/app/profile").replace(/^https?:\/\//, ""))}</a><br>Skopjanki · Skopje
+</td></tr></table></td></tr></table></body></html>`;
+  return { subject, text, html };
+}
+
+export async function mailoutRecipients(db: Db, audience: "MEMBERS" | "ALL", now = new Date()) {
+  const girls = await db.user.findMany({
+    where: { status: "APPROVED", newsletterOptOut: false },
+    select: { email: true, isOwner: true, memberUntil: true },
+  });
+  return (audience === "MEMBERS" ? girls.filter((g) => isMember(g, now)) : girls).map((g) => g.email);
+}
+
+export async function sendMailoutTest(db: Db, id: string, to: string) {
+  const m = await db.mailout.findUniqueOrThrow({ where: { id } });
+  if (!m.body.trim() && !m.images.length) throw new AppError("BAD_INPUT");
+  const { subject, text, html } = composeMailout(m);
+  await sendMail({ to, subject: `[TEST] ${subject}`, text, html });
+}
+
+/** Sends it once to members or to everyone (each girl her own copy); a new empty draft starts after. */
+export async function sendMailout(db: Db, id: string, audience: "MEMBERS" | "ALL", now = new Date()) {
+  const claim = await db.mailout.updateMany({ where: { id, sentAt: null }, data: { sentAt: now, audience } });
+  if (claim.count !== 1) throw new AppError("BAD_INPUT"); // already sent
+  const m = await db.mailout.findUniqueOrThrow({ where: { id } });
+  if (!m.body.trim() && !m.images.length) {
+    await db.mailout.update({ where: { id }, data: { sentAt: null, audience: null } });
+    throw new AppError("BAD_INPUT");
+  }
+  const to = await mailoutRecipients(db, audience, now);
+  const { subject, text, html } = composeMailout(m);
+  await sendMail({ to, subject, text, html });
+  await db.mailout.update({ where: { id }, data: { sentCount: to.length } });
+  return to.length;
+}
+
+export async function addMailoutImage(db: Db, id: string, mime: string, data: Buffer) {
+  if (!PHOTO_TYPES.includes(mime) || !looksLikeImage(data, mime)) throw new AppError("PHOTO_TYPE");
+  if (data.length === 0 || data.length > POSTER_MAX_BYTES) throw new AppError("PHOTO_TOO_BIG");
+  const m = await db.mailout.findUniqueOrThrow({ where: { id } });
+  if (m.sentAt) throw new AppError("BAD_INPUT");
+  if (m.images.length >= MAILOUT_MAX_IMAGES) throw new AppError("PHOTO_LIMIT");
+  const key = `mail-${id}-${Date.now().toString(36)}`;
+  await db.siteImage.create({ data: { key, mime, data: new Uint8Array(data) } });
+  await db.mailout.update({ where: { id }, data: { images: [...m.images, key] } });
+  return key;
+}
+
+export async function removeMailoutImage(db: Db, id: string, key: string) {
+  const m = await db.mailout.findUniqueOrThrow({ where: { id } });
+  if (!m.images.includes(key)) throw new AppError("NOT_FOUND");
+  await db.mailout.update({ where: { id }, data: { images: m.images.filter((k) => k !== key) } });
+  await db.siteImage.deleteMany({ where: { key } });
+}
+
+export async function moveMailoutImage(db: Db, id: string, key: string, dir: -1 | 1) {
+  const m = await db.mailout.findUniqueOrThrow({ where: { id } });
+  const a = [...m.images];
+  const i = a.indexOf(key);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= a.length) return;
+  [a[i], a[j]] = [a[j], a[i]];
+  await db.mailout.update({ where: { id }, data: { images: a } });
 }

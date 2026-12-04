@@ -79,30 +79,30 @@ describe("weekly letter", () => {
     expect(to).not.toContain(out.email);
   });
 
-  it("the organiser's message with formatting and pictures; members-only send", async () => {
-    const { composeWeekly, addWeeklyImage, sendWeekly, formatLetter } = await import("@/lib/services/weekly");
-    const { weekKey } = await import("@/lib/time");
-    const now = new Date("2026-12-01T10:00:00Z");
-    const wk = weekKey(now);
+  it("a one-off message: formatting, pictures, test to me, then members only", async () => {
+    const { mailoutDraft, addMailoutImage, composeMailout, sendMailoutTest, sendMailout, formatLetter, composeWeekly } = await import("@/lib/services/weekly");
     expect(formatLetter("# Здраво\r\n\r\n**Болд** и *курзив*\n\n- една\n- две\n\n<script>x</script> https://skopjanki.com"))
       .toMatch(/26px.*Здраво.*<strong>Болд<\/strong> и <em>курзив<\/em>.*<li[^>]*>една<\/li>.*&lt;script&gt;.*href="https:\/\/skopjanki.com"/s);
-    await girl({ owner: true });
+    const owner = await girl({ owner: true });
     const mem = await girl({ member: true });
     const non = await girl();
-    await db.weeklyLetter.create({ data: { weekKey: wk, title: "Декември", body: "", intro: "**Нов термин** за тенис!", extrasMembersOnly: true } });
+    const d = await mailoutDraft(db);
+    expect((await mailoutDraft(db)).id).toBe(d.id); // the same draft until it is sent
+    await db.mailout.update({ where: { id: d.id }, data: { subject: "Тенис", body: "**Нов термин** за тенис!" } });
     const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4b30000000049454e44ae426082", "hex");
-    const key = await addWeeklyImage(db, wk, "image/png", png);
-    const m = await composeWeekly(db, "mk", now, true);
+    const key = await addMailoutImage(db, d.id, "image/png", png);
+    const m = composeMailout(await db.mailout.findUniqueOrThrow({ where: { id: d.id } }));
     expect(m.html).toContain("<strong>Нов термин</strong>");
     expect(m.html).toContain(`/site-images/${key}`);
-    expect(m.text).toContain("Нов термин за тенис!");
-    const g = await composeWeekly(db, "mk", now, false);
-    expect(g.html).not.toContain("Нов термин");
-    expect(g.html).not.toContain(key);
-    expect(await sendWeekly(db, now, true, true)).toEqual({ sent: 2, skipped: false });
-    const to = (await db.emailLog.findMany({ where: { subject: { contains: "Декември" } } })).map((x) => x.to);
-    expect(to).toContain(mem.email);
+    expect((await composeWeekly(db, "mk", new Date(), true)).html).not.toContain("Нов термин"); // the weekly letter stays separate
+    await sendMailoutTest(db, d.id, owner.email);
+    expect(await db.emailLog.count({ where: { subject: "[TEST] Тенис", to: owner.email } })).toBe(1);
+    expect(await sendMailout(db, d.id, "MEMBERS")).toBe(2);
+    const to = (await db.emailLog.findMany({ where: { subject: "Тенис" } })).flatMap((x) => x.to.split(","));
+    expect(to.sort()).toEqual([owner.email, mem.email].sort());
     expect(to).not.toContain(non.email);
+    await expect(sendMailout(db, d.id, "ALL")).rejects.toThrow(); // sent once only
+    expect((await mailoutDraft(db)).id).not.toBe(d.id); // a fresh draft starts
   });
 
   it("goes by itself on Monday to everyone, and on Wednesday a reminder to members only", async () => {

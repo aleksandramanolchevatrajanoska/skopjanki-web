@@ -2,166 +2,253 @@ import { requireOwner } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { attempt, str } from "@/lib/act";
 import { DAY, weekKey } from "@/lib/time";
-import { composeWeekly, moveWeeklyImage, removeWeeklyImage, sendWeekly, sendWeeklyTest, WEEKLY_MAX_IMAGES } from "@/lib/services/weekly";
-import { ImageUploader } from "@/components/Interactive";
+import {
+  composeMailout, composeWeekly, mailoutDraft, mailoutRecipients, MAILOUT_MAX_IMAGES, moveMailoutImage, removeMailoutImage,
+  sendMailout, sendMailoutTest, sendWeekly, sendWeeklyTest,
+} from "@/lib/services/weekly";
 import { redirect } from "next/navigation";
 import { Flash } from "@/components/Flash";
+import { ImageUploader } from "@/components/Interactive";
 
-async function save(form: FormData) {
+const CUSTOM = "/admin/weekly";
+const AUTO = "/admin/weekly?tab=auto";
+
+/* ---------- One-off message ---------- */
+
+async function saveMail(form: FormData) {
   "use server";
   await requireOwner();
-  const wk = str(form.get("week"));
-  const fields = {
-    title: str(form.get("title")).slice(0, 120),
-    intro: str(form.get("intro")).slice(0, 6000),
-    body: str(form.get("body")).slice(0, 4000),
-    tips: str(form.get("tips")).slice(0, 2000),
-    fact: str(form.get("fact")).slice(0, 1500),
-    extrasMembersOnly: form.get("extrasMembersOnly") === "on",
-  };
-  await attempt(`/admin/weekly?week=${wk}`, () =>
-    prisma.weeklyLetter.upsert({ where: { weekKey: wk }, create: { weekKey: wk, ...fields }, update: fields }),
+  await attempt(CUSTOM, () =>
+    prisma.mailout.update({
+      where: { id: str(form.get("id")) },
+      data: { subject: str(form.get("subject")).slice(0, 140), body: str(form.get("body")).slice(0, 8000) },
+    }),
   );
+}
+
+async function testMail(form: FormData) {
+  "use server";
+  const owner = await requireOwner();
+  await attempt(CUSTOM, () => sendMailoutTest(prisma, str(form.get("id")), owner.email), "weeklyTestSent");
+}
+
+async function sendMail(form: FormData) {
+  "use server";
+  await requireOwner();
+  if (form.get("sure") !== "on") redirect(`${CUSTOM}?err=BAD_INPUT`);
+  const audience = form.get("audience") === "ALL" ? "ALL" : "MEMBERS";
+  await attempt(CUSTOM, () => sendMailout(prisma, str(form.get("id")), audience), "weeklySent");
 }
 
 async function dropImage(form: FormData) {
   "use server";
   await requireOwner();
-  const wk = str(form.get("week"));
-  await attempt(`/admin/weekly?week=${wk}`, () => removeWeeklyImage(prisma, wk, str(form.get("key"))));
+  await attempt(CUSTOM, () => removeMailoutImage(prisma, str(form.get("id")), str(form.get("key"))));
 }
 
 async function moveImage(form: FormData) {
   "use server";
   await requireOwner();
+  await attempt(CUSTOM, () => moveMailoutImage(prisma, str(form.get("id")), str(form.get("key")), form.get("dir") === "up" ? -1 : 1));
+}
+
+/* ---------- Automatic weekly letter ---------- */
+
+async function saveWeekly(form: FormData) {
+  "use server";
+  await requireOwner();
   const wk = str(form.get("week"));
-  await attempt(`/admin/weekly?week=${wk}`, () => moveWeeklyImage(prisma, wk, str(form.get("key")), form.get("dir") === "up" ? -1 : 1));
+  const fields = {
+    title: str(form.get("title")).slice(0, 120),
+    body: str(form.get("body")).slice(0, 4000),
+    tips: str(form.get("tips")).slice(0, 2000),
+    fact: str(form.get("fact")).slice(0, 1500),
+  };
+  await attempt(`${AUTO}&week=${wk}`, () => prisma.weeklyLetter.upsert({ where: { weekKey: wk }, create: { weekKey: wk, ...fields }, update: fields }));
 }
 
-async function sendMembers(form: FormData) {
-  "use server";
-  await requireOwner();
-  if (form.get("sureMembers") !== "on") redirect("/admin/weekly?err=BAD_INPUT");
-  await attempt("/admin/weekly", () => sendWeekly(prisma, new Date(), true, true), "weeklySent");
-}
-
-async function sendNow(form: FormData) {
-  "use server";
-  await requireOwner();
-  if (form.get("sure") !== "on") redirect("/admin/weekly?err=BAD_INPUT");
-  await attempt("/admin/weekly", () => sendWeekly(prisma, new Date(), true), "weeklySent");
-}
-
-async function sendTest() {
+async function testWeekly() {
   "use server";
   const owner = await requireOwner();
-  await attempt("/admin/weekly", () => sendWeeklyTest(prisma, owner.email), "weeklyTestSent");
+  await attempt(AUTO, () => sendWeeklyTest(prisma, owner.email), "weeklyTestSent");
 }
 
+async function sendWeeklyNow(form: FormData) {
+  "use server";
+  await requireOwner();
+  if (form.get("sure") !== "on") redirect(`${AUTO}&err=BAD_INPUT`);
+  await attempt(AUTO, () => sendWeekly(prisma, new Date(), true), "weeklySent");
+}
+
+const FORMAT_HINT = "# наслов · ## поднаслов · **болд** · *курзив* · „- “ на почеток на ред = листа · празен ред = нов пасус · линковите сами се кликаат";
+
 export default async function Weekly({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireOwner();
   const sp = await searchParams;
-  const now = new Date();
-  const thisWeek = weekKey(now);
-  const nextWeek = weekKey(new Date(now.getTime() + 7 * DAY));
-  const week = sp.week === nextWeek ? nextWeek : thisWeek;
-  const [letter, preview, recipients, members, history] = await Promise.all([
-    prisma.weeklyLetter.findUnique({ where: { weekKey: week } }),
-    composeWeekly(prisma, "mk", now, sp.as !== "guest"),
-    prisma.user.count({ where: { status: "APPROVED", newsletterOptOut: false } }),
-    prisma.user.count({ where: { status: "APPROVED", newsletterOptOut: false, OR: [{ isOwner: true }, { memberUntil: { gt: now } }] } }),
-    prisma.weeklyLetter.findMany({ where: { sentAt: { not: null } }, orderBy: { weekKey: "desc" }, take: 8 }),
-  ]);
-  const thisLetter = await prisma.weeklyLetter.findUnique({ where: { weekKey: thisWeek } });
+  const tab = sp.tab === "auto" ? "auto" : "custom";
   return (
     <>
-      <h1>Weekly letter</h1>
-      <p className="meta" style={{ maxWidth: "62ch" }}>
-        It goes by itself every Monday at 10:00 (Skopje) to every approved girl who did not switch it off ({recipients} now), so write it before then; you can also send it earlier with the button. On Wednesday at 10:00 members get a short reminder with the plans of the next 7 days. Everyone gets the plans of the next 7 days (added by themselves). Members also get the tip of the week, the interesting fact and the thought of the week; the others get a line inviting them to become members.
-      </p>
-      <Flash sp={sp} locale="en" />
-
-      <nav className="row" style={{ marginTop: 12 }}>
-        <a className={`btn sm ${week === thisWeek ? "" : "ghost"}`} href="/admin/weekly">This week ({thisWeek})</a>
-        <a className={`btn sm ${week === nextWeek ? "" : "ghost"}`} href={`/admin/weekly?week=${nextWeek}`}>Next week ({nextWeek})</a>
+      <h1>Мејлови до девојките</h1>
+      <Flash sp={sp} locale="mk" />
+      <nav className="row" style={{ margin: "12px 0 18px" }}>
+        <a className={`btn ${tab === "custom" ? "" : "ghost"}`} href={CUSTOM}>✉ Нова порака</a>
+        <a className={`btn ${tab === "auto" ? "" : "ghost"}`} href={AUTO}>↻ Неделен билтен (автоматски)</a>
       </nav>
+      {tab === "custom" ? <Custom /> : <Auto sp={sp} />}
+    </>
+  );
+}
 
-      <div className="two" style={{ alignItems: "start", marginTop: 16 }}>
+async function Custom() {
+  const now = new Date();
+  const [draft, members, all, sent] = await Promise.all([
+    mailoutDraft(prisma),
+    mailoutRecipients(prisma, "MEMBERS", now).then((x) => x.length),
+    mailoutRecipients(prisma, "ALL", now).then((x) => x.length),
+    prisma.mailout.findMany({ where: { sentAt: { not: null } }, orderBy: { sentAt: "desc" }, take: 10 }),
+  ]);
+  const preview = composeMailout(draft);
+  const empty = !draft.body.trim() && draft.images.length === 0;
+  const hidden = <input type="hidden" name="id" value={draft.id} />;
+  return (
+    <>
+      <p className="meta" style={{ maxWidth: "62ch" }}>
+        Твоја порака, кога сакаш: напиши, додади слики, притисни „Зачувај“ и десно ја гледаш точно како ќе стигне. Прво прати тест на себе, па на членките или на сите.
+      </p>
+      <div className="two" style={{ alignItems: "start" }}>
         <div style={{ display: "grid", gap: 16 }}>
-        <form action={save} className="card">
-          <input type="hidden" name="week" value={week} />
-          <h2>This week's letter</h2>
-          {letter?.sentAt && <p className="notice">Already sent on {letter.sentAt.toLocaleString("en-GB", { timeZone: "Europe/Skopje" })} to {letter.sentCount} girls.</p>}
-          <label htmlFor="title">Title (also the email subject)</label>
-          <input id="title" name="title" maxLength={120} defaultValue={letter?.title ?? ""} placeholder="Зошто е во ред да кажеш „не“" />
-          <label htmlFor="intro">Your message (at the top, under „Здраво“)</label>
-          <textarea id="intro" name="intro" rows={8} maxLength={6000} defaultValue={letter?.intro ?? ""} placeholder={"# Голем наслов\n## Помал наслов\n\n**болд** и *курзив*\n\n- точка една\n- точка две\n\nЛинк: https://skopjanki.com"} />
-          <p className="meta"># наслов · ## поднаслов · **болд** · *курзив* · „- “ за листа · празен ред = нов пасус · линковите сами се кликаат. Истото важи и за полињата подолу.</p>
-          <label className="row check" style={{ fontWeight: 400, marginTop: 8 }}>
-            <input type="checkbox" name="extrasMembersOnly" defaultChecked={Boolean(letter?.extrasMembersOnly)} /> Message and pictures for members only
-          </label>
-          <label htmlFor="tips">Tip of the week (one per line, members only)</label>
-          <textarea id="tips" name="tips" rows={4} maxLength={2000} defaultValue={letter?.tips ?? ""} placeholder={"Пиј вода пред тенис, не за време.\nНова книга: …\nЗа падел носи патики со добар грип."} />
-          <label htmlFor="fact">Interesting fact (members only)</label>
-          <textarea id="fact" name="fact" rows={3} maxLength={1500} defaultValue={letter?.fact ?? ""} placeholder="Пр. 30 минути тенис согорува колку 45 минути брзо одење." />
-          <label htmlFor="body">Thought of the week (members only)</label>
-          <textarea id="body" name="body" rows={10} maxLength={4000} defaultValue={letter?.body ?? ""} placeholder="Неколку реченици, прашање за размислување, книга, цитат…" />
-          <p style={{ marginTop: 12 }}><button className="btn" type="submit">Save</button></p>
-        </form>
-        <section className="card">
-          <h2>Pictures ({letter?.images.length ?? 0}/{WEEKLY_MAX_IMAGES})</h2>
-          <p className="meta">They go under your message, full width, in this order. Posters, event photos, anything. Save the text first.</p>
-          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 10, margin: "10px 0" }}>
-            {(letter?.images ?? []).map((k, i, all) => (
-              <figure key={k} style={{ margin: 0 }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/site-images/${k}`} alt="" style={{ width: "100%", borderRadius: 8, display: "block" }} />
-                <div className="row" style={{ gap: 4, marginTop: 4 }}>
-                  {i > 0 && <form action={moveImage}><input type="hidden" name="week" value={week} /><input type="hidden" name="key" value={k} /><input type="hidden" name="dir" value="up" /><button className="btn sm ghost" type="submit" aria-label="Move up">↑</button></form>}
-                  {i < all.length - 1 && <form action={moveImage}><input type="hidden" name="week" value={week} /><input type="hidden" name="key" value={k} /><input type="hidden" name="dir" value="down" /><button className="btn sm ghost" type="submit" aria-label="Move down">↓</button></form>}
-                  <form action={dropImage}><input type="hidden" name="week" value={week} /><input type="hidden" name="key" value={k} /><button className="btn sm ghost" type="submit">✕</button></form>
-                </div>
-              </figure>
-            ))}
-          </div>
-          {(letter?.images.length ?? 0) < WEEKLY_MAX_IMAGES && (
-            <ImageUploader endpoint="/api/admin/weekly-image" fields={{ week }} label="+ Add a picture" uploading="Uploading…" failed="Upload failed. Try a JPG or PNG image." />
-          )}
-        </section>
+          <form action={saveMail} className="card">
+            {hidden}
+            <h2>1. Текст</h2>
+            <label htmlFor="subject">Наслов (тоа е и насловот на мејлот)</label>
+            <input id="subject" name="subject" maxLength={140} defaultValue={draft.subject} placeholder="Нов термин: еден месец тенис 🎾" />
+            <label htmlFor="body">Порака</label>
+            <textarea id="body" name="body" rows={12} maxLength={8000} defaultValue={draft.body} placeholder={"Здраво девојки!\n\n**Нов термин** за тенис во загреан балон.\n\n- 4 слободни места\n- 40% попуст\n\nПријави се: https://skopjanki.com"} />
+            <p className="meta">{FORMAT_HINT}</p>
+            <p style={{ marginTop: 12 }}><button className="btn" type="submit">Зачувај и види преглед</button></p>
+          </form>
+          <section className="card">
+            <h2>2. Слики ({draft.images.length}/{MAILOUT_MAX_IMAGES})</h2>
+            <p className="meta">Одат под текстот, преку цела ширина, по овој ред. Прво зачувај го текстот.</p>
+            <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 10, margin: "10px 0" }}>
+              {draft.images.map((k, i, a) => (
+                <figure key={k} style={{ margin: 0 }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/site-images/${k}`} alt="" style={{ width: "100%", borderRadius: 8, display: "block" }} />
+                  <div className="row" style={{ gap: 4, marginTop: 4 }}>
+                    {i > 0 && <form action={moveImage}>{hidden}<input type="hidden" name="key" value={k} /><input type="hidden" name="dir" value="up" /><button className="btn sm ghost" type="submit" aria-label="Нагоре">↑</button></form>}
+                    {i < a.length - 1 && <form action={moveImage}>{hidden}<input type="hidden" name="key" value={k} /><input type="hidden" name="dir" value="down" /><button className="btn sm ghost" type="submit" aria-label="Надолу">↓</button></form>}
+                    <form action={dropImage}>{hidden}<input type="hidden" name="key" value={k} /><button className="btn sm ghost" type="submit" aria-label="Избриши">✕</button></form>
+                  </div>
+                </figure>
+              ))}
+            </div>
+            {draft.images.length < MAILOUT_MAX_IMAGES && (
+              <ImageUploader endpoint="/api/admin/weekly-image" fields={{ mailoutId: draft.id }} label="+ Додади слика" uploading="Се качува…" failed="Не успеа. Пробај JPG или PNG." />
+            )}
+          </section>
         </div>
         <div className="card">
-          <h2>Preview (this week, Macedonian)</h2>
-          <nav className="row" style={{ margin: "10px 0" }}>
-            <a className={`btn sm ${sp.as !== "guest" ? "" : "ghost"}`} href={`/admin/weekly?week=${week}`}>As a member</a>
-            <a className={`btn sm ${sp.as === "guest" ? "" : "ghost"}`} href={`/admin/weekly?week=${week}&as=guest`}>As a non-member</a>
-          </nav>
-          <p className="meta">Subject: <strong>{preview.subject}</strong></p>
-          <iframe title="Weekly letter preview" srcDoc={preview.html} sandbox="" style={{ width: "100%", height: 720, border: "1px solid var(--line)", borderRadius: 12, background: "#FFF9ED" }} />
-          <form action={sendTest} style={{ marginTop: 12 }}>
-            <button className="btn" type="submit">Send a test to me only</button>
+          <h2>3. Преглед и праќање</h2>
+          <p className="meta">Наслов: <strong>{preview.subject}</strong></p>
+          {empty ? (
+            <p className="notice">Напиши нешто или додади слика, па притисни „Зачувај“.</p>
+          ) : (
+            <iframe title="Преглед" srcDoc={preview.html} sandbox="" style={{ width: "100%", height: 640, border: "1px solid var(--line)", borderRadius: 12, background: "#FFF9ED" }} />
+          )}
+          <form action={testMail} style={{ marginTop: 12 }}>
+            {hidden}
+            <button className="btn" type="submit" disabled={empty}>Прати тест само на мене</button>
           </form>
-          <form action={sendNow} style={{ marginTop: 12 }}>
-            <label className="row check" style={{ fontWeight: 400 }}><input type="checkbox" name="sure" required /> Yes, send it to all {recipients} girls{thisLetter?.sentAt ? " (again)" : ""}</label>
-            <button className="btn pink" type="submit" style={{ marginTop: 8 }}>{thisLetter?.sentAt ? "Send again" : "Send"} to {recipients} girls</button>
-          </form>
-          <form action={sendMembers} style={{ marginTop: 12 }}>
-            <label className="row check" style={{ fontWeight: 400 }}><input type="checkbox" name="sureMembers" required /> Yes, send it to the {members} members only</label>
-            <button className="btn" type="submit" style={{ marginTop: 8 }}>Send to {members} members only</button>
+          <form action={sendMail} style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+            {hidden}
+            <label htmlFor="audience">Кому</label>
+            <select id="audience" name="audience" defaultValue="MEMBERS" style={{ width: "auto" }}>
+              <option value="MEMBERS">Само на членките ({members})</option>
+              <option value="ALL">На сите девојки ({all})</option>
+            </select>
+            <label className="row check" style={{ fontWeight: 400, marginTop: 8 }}><input type="checkbox" name="sure" required /> Да, го проверив тестот, прати</label>
+            <button className="btn pink" type="submit" disabled={empty} style={{ marginTop: 8 }}>Прати</button>
           </form>
         </div>
       </div>
-
-      {history.length > 0 && (
+      {sent.length > 0 && (
         <section style={{ marginTop: 28 }}>
-          <h2>Sent</h2>
+          <h2>Пратени</h2>
           <table>
             <tbody>
-              {history.map((h) => (
-                <tr key={h.weekKey}><td>{h.weekKey}</td><td>{h.title || "(events only)"}</td><td>{h.sentCount} girls</td></tr>
+              {sent.map((m) => (
+                <tr key={m.id}>
+                  <td>{m.sentAt!.toLocaleString("mk-MK", { timeZone: "Europe/Skopje", dateStyle: "short", timeStyle: "short" })}</td>
+                  <td>{m.subject || "(без наслов)"}</td>
+                  <td>{m.audience === "ALL" ? "сите" : "членки"} · {m.sentCount}</td>
+                </tr>
               ))}
             </tbody>
           </table>
         </section>
       )}
+    </>
+  );
+}
+
+async function Auto({ sp }: { sp: Record<string, string | undefined> }) {
+  const now = new Date();
+  const thisWeek = weekKey(now);
+  const nextWeek = weekKey(new Date(now.getTime() + 7 * DAY));
+  const week = sp.week === nextWeek ? nextWeek : thisWeek;
+  const asGuest = sp.as === "guest";
+  const [letter, preview, recipients, thisLetter] = await Promise.all([
+    prisma.weeklyLetter.findUnique({ where: { weekKey: week } }),
+    composeWeekly(prisma, "mk", now, !asGuest),
+    prisma.user.count({ where: { status: "APPROVED", newsletterOptOut: false } }),
+    prisma.weeklyLetter.findUnique({ where: { weekKey: thisWeek } }),
+  ]);
+  return (
+    <>
+      <p className="meta" style={{ maxWidth: "62ch" }}>
+        Оди сам секој <strong>понеделник во 10:00</strong> до сите ({recipients}): настаните од следните 7 дена. Членките добиваат и совет, факт и мисла ако ги напишеш тука. Во <strong>среда во 10:00</strong> членките добиваат кус потсетник со настаните. Не мора ништо да правиш; ако сакаш, дополни ги полињата пред понеделник.
+      </p>
+      <nav className="row" style={{ marginBottom: 12 }}>
+        <a className={`btn sm ${week === thisWeek ? "" : "ghost"}`} href={AUTO}>Оваа недела ({thisWeek})</a>
+        <a className={`btn sm ${week === nextWeek ? "" : "ghost"}`} href={`${AUTO}&week=${nextWeek}`}>Следна недела ({nextWeek})</a>
+      </nav>
+      <div className="two" style={{ alignItems: "start" }}>
+        <form action={saveWeekly} className="card">
+          <input type="hidden" name="week" value={week} />
+          <h2>Додатоци (по желба)</h2>
+          {letter?.sentAt && <p className="notice">Пратен {letter.sentAt.toLocaleString("mk-MK", { timeZone: "Europe/Skopje" })} на {letter.sentCount} девојки.</p>}
+          <label htmlFor="title">Наслов на неделата (и насловот на мејлот)</label>
+          <input id="title" name="title" maxLength={120} defaultValue={letter?.title ?? ""} placeholder="Зошто е во ред да кажеш „не“" />
+          <label htmlFor="tips">Совет на неделата (еден по ред, само за членки)</label>
+          <textarea id="tips" name="tips" rows={4} maxLength={2000} defaultValue={letter?.tips ?? ""} placeholder={"Пиј вода пред тенис, не за време.\nЗа падел носи патики со добар грип."} />
+          <label htmlFor="fact">Интересен факт (само за членки)</label>
+          <textarea id="fact" name="fact" rows={3} maxLength={1500} defaultValue={letter?.fact ?? ""} placeholder="30 минути тенис согорува колку 45 минути брзо одење." />
+          <label htmlFor="body">Мисла на неделата (само за членки)</label>
+          <textarea id="body" name="body" rows={8} maxLength={4000} defaultValue={letter?.body ?? ""} placeholder="Неколку реченици, прашање за размислување, книга, цитат…" />
+          <p className="meta">{FORMAT_HINT}</p>
+          <p style={{ marginTop: 12 }}><button className="btn" type="submit">Зачувај</button></p>
+        </form>
+        <div className="card">
+          <h2>Преглед на билтенот</h2>
+          <nav className="row" style={{ margin: "10px 0" }}>
+            <a className={`btn sm ${asGuest ? "ghost" : ""}`} href={`${AUTO}&week=${week}`}>Како членка</a>
+            <a className={`btn sm ${asGuest ? "" : "ghost"}`} href={`${AUTO}&week=${week}&as=guest`}>Како нечленка</a>
+          </nav>
+          <p className="meta">Наслов: <strong>{preview.subject}</strong></p>
+          <iframe title="Преглед на билтенот" srcDoc={preview.html} sandbox="" style={{ width: "100%", height: 640, border: "1px solid var(--line)", borderRadius: 12, background: "#FFF9ED" }} />
+          <form action={testWeekly} style={{ marginTop: 12 }}>
+            <button className="btn" type="submit">Прати тест на билтенот на мене</button>
+          </form>
+          <details style={{ marginTop: 14 }}>
+            <summary className="meta">Прати го веднаш, пред понеделник</summary>
+            <form action={sendWeeklyNow} style={{ marginTop: 8 }}>
+              <label className="row check" style={{ fontWeight: 400 }}><input type="checkbox" name="sure" required /> Да, прати на сите {recipients}{thisLetter?.sentAt ? " (повторно)" : ""}</label>
+              <button className="btn pink" type="submit" style={{ marginTop: 8 }}>Прати сега</button>
+            </form>
+          </details>
+        </div>
+      </div>
     </>
   );
 }

@@ -287,13 +287,14 @@ describe("partner applications", () => {
 });
 
 describe("last 24 hours", () => {
-  it("no sign-ups; leaving needs approval and then costs nothing", async () => {
+  it("sign-ups stay open; leaving needs approval and then costs nothing", async () => {
     const owner = await girl({ owner: true });
     const e = await weekly(owner.id, { minSpots: 1, maxSpots: 4 });
     const [a, b] = [await girl(), await girl()];
     await reserve(db, a.id, e.id, T0);
     const in20h = new Date(e.startsAt.getTime() - 20 * 3600_000);
-    expect(await code(reserve(db, b.id, e.id, in20h))).toBe("SIGNUP_CLOSED");
+    expect((await reserve(db, b.id, e.id, in20h)).status).toBe("CONFIRMED");
+    expect(await code(cancelReservation(db, b.id, e.id, in20h))).toBe("LEAVE_NEEDS_APPROVAL");
     expect(await code(cancelReservation(db, a.id, e.id, in20h))).toBe("LEAVE_NEEDS_APPROVAL");
     await requestLeave(db, a.id, e.id, "болна сум", in20h);
     const r = await db.reservation.findFirstOrThrow({ where: { userId: a.id, eventId: e.id } });

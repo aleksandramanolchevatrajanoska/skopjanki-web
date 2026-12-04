@@ -411,8 +411,8 @@ export default async function EventPage({ params, searchParams }: Params) {
           )}
           {e.status === "APPROVED" && e.startsAt > now && (e.range || mine) && (
             <div className="stack">
-              {!mine && locked && <p className="notice">{t.signupClosedText}</p>}
-              {!mine && !locked && (
+              {!mine && locked && <p className="meta">{t.lateSignupHint}</p>}
+              {!mine && (
                 <form action={doReserve}>
                   <input type="hidden" name="eventId" value={e.id} />
                   {membersOnlyNow ? (

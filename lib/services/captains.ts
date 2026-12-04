@@ -2,7 +2,7 @@ import { appUrl } from "../email";
 import { isMember } from "../membership";
 import { formatDateTime } from "../time";
 import { canHaveCaptain } from "../pricing";
-import { AppError, flush, lockEventRow, ownerEmailsFromDb, type Db, type Outbox } from "./common";
+import { AppError, flush, lockEventRow, ownerEmailsFromDb, reshareLocked, type Db, type Outbox } from "./common";
 
 /** Only a paying member can apply to be the captain of a weekly / week-4 term. */
 export async function applyCaptain(db: Db, userId: string, eventId: string, now = new Date()) {
@@ -66,6 +66,7 @@ export async function decideCaptain(db: Db, applicationId: string, approve: bool
 
 export async function removeCaptain(db: Db, eventId: string) {
   await db.event.update({ where: { id: eventId }, data: { captainId: null } });
+  await reshareLocked(db, eventId); // she pays her part now, so everyone's share goes down
 }
 
 /**

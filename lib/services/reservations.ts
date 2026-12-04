@@ -4,7 +4,7 @@ import { isMember, isMembersOnly, TRIAL_EVENTS } from "../membership";
 import { hasPrice, pricesFor } from "../pricing";
 import { DAY, HOUR, formatDateTime } from "../time";
 import {
-  AppError, payingCounts, flush, lockEventRow, lockPrices, lockTime, earlyAccessEnds, seatsTaken, ownerEmailsFromDb, trialEventsUsed,
+  AppError, payingCounts, reshareLocked, flush, lockEventRow, lockPrices, lockTime, earlyAccessEnds, seatsTaken, ownerEmailsFromDb, trialEventsUsed,
   type Db, type Outbox, type Tx,
 } from "./common";
 
@@ -370,6 +370,7 @@ export async function decideLeave(db: Db, actorId: string, reservationId: string
     if (approve) {
       await tx.reservation.update({ where: { id: r.id }, data: { status: "CANCELLED", cancelledAt: now, lateCancel: false, leaveRequestedAt: null } });
       await offerNext(tx, event, now, out);
+      await reshareLocked(tx, event.id); // nobody owes her part, so it is shared again
     } else {
       await tx.reservation.update({ where: { id: r.id }, data: { leaveRequestedAt: null } });
     }

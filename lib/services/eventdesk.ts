@@ -1,6 +1,6 @@
 import { appUrl } from "../email";
 import { formatDateTime } from "../time";
-import { AppError, flush, tellOwner, type Db } from "./common";
+import { AppError, flush, reshareLocked, tellOwner, type Db } from "./common";
 
 export const NOTE_MAX = 1000;
 
@@ -143,4 +143,5 @@ export async function removeParticipant(db: Db, actorId: string, eventId: string
     db.reservation.updateMany({ where: { eventId, userId }, data: { status: "CANCELLED", cancelledAt: now, lateCancel: false } }),
     db.debt.deleteMany({ where: { eventId, userId, paidAt: null } }),
   ]);
+  await reshareLocked(db, eventId); // nobody owes her part, so it is shared again
 }

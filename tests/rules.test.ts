@@ -304,6 +304,25 @@ describe("last 24 hours", () => {
     expect(await db.debt.count({ where: { userId: a.id } })).toBe(0);
   });
 
+  it("approved leave or the organiser taking a girl off: the locked split is shared again", async () => {
+    const { removeParticipant } = await import("@/lib/services/eventdesk");
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id, { minSpots: 1, maxSpots: 10 });
+    const gs = [await girl(), await girl(), await girl(), await girl()];
+    for (const g of gs) await reserve(db, g.id, e.id, T0);
+    await runLifecycle(db, new Date(e.startsAt.getTime() - 47 * 3600_000));
+    const p4 = (await db.event.findUniqueOrThrow({ where: { id: e.id } })).lockedPriceNonMember!;
+    const in20h = new Date(e.startsAt.getTime() - 20 * 3600_000);
+    await requestLeave(db, gs[0].id, e.id, "", in20h);
+    const r = await db.reservation.findFirstOrThrow({ where: { userId: gs[0].id, eventId: e.id } });
+    await decideLeave(db, owner.id, r.id, true, in20h);
+    const p3 = (await db.event.findUniqueOrThrow({ where: { id: e.id } })).lockedPriceNonMember!;
+    expect(p3).toBeGreaterThan(p4);
+    await removeParticipant(db, owner.id, e.id, gs[1].id, in20h);
+    const p2 = (await db.event.findUniqueOrThrow({ where: { id: e.id } })).lockedPriceNonMember!;
+    expect(p2).toBeGreaterThan(p3);
+  });
+
   it("declined: her email says her part stays hers if she does not come", async () => {
     const owner = await girl({ owner: true });
     const e = await weekly(owner.id, { minSpots: 1, maxSpots: 4 });

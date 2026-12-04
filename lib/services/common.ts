@@ -120,15 +120,22 @@ export async function upgradeNewMembers(db: Tx | Db, now: Date, userId?: string)
   if (!found.length) return 0;
   await db.reservation.updateMany({ where: { id: { in: found.map((r) => r.id) } }, data: { isMember: true } });
   // A locked split price is shared again: one more member means less money in, so the shares move.
-  for (const eventId of new Set(found.map((r) => r.eventId))) {
-    const e = await db.event.findUniqueOrThrow({ where: { id: eventId } });
-    if (!e.lockedAt || e.pricingMode !== "SPLIT") continue;
-    const rs = await db.reservation.findMany({ where: { eventId, status: "CONFIRMED" } });
-    const c = payingCounts(e, rs);
-    const p = c.members + c.nonMembers > 0 ? pricesFor(e, c.nonMembers, c.members) : null;
-    if (p) await db.event.update({ where: { id: eventId }, data: { lockedPriceMember: p.member, lockedPriceNonMember: p.nonMember } });
-  }
+  for (const eventId of new Set(found.map((r) => r.eventId))) await reshareLocked(db, eventId);
   return found.length;
+}
+
+/**
+ * Shares a locked split price again among the girls on the list now, up or down. Used when the
+ * list changes with nobody owing anything: the organiser takes a girl off, approves her leaving,
+ * removes the captain, or a girl becomes a member.
+ */
+export async function reshareLocked(db: Tx | Db, eventId: string) {
+  const e = await db.event.findUniqueOrThrow({ where: { id: eventId } });
+  if (!e.lockedAt || e.pricingMode !== "SPLIT") return;
+  const rs = await db.reservation.findMany({ where: { eventId, status: "CONFIRMED" } });
+  const c = payingCounts(e, rs);
+  const p = c.members + c.nonMembers > 0 ? pricesFor(e, c.nonMembers, c.members) : null;
+  if (p) await db.event.update({ where: { id: eventId }, data: { lockedPriceMember: p.member, lockedPriceNonMember: p.nonMember } });
 }
 
 export type ReservationWithUser = Reservation & { user: User };

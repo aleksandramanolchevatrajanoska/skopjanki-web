@@ -9,7 +9,7 @@ import { assignCaptain, removeCaptain } from "@/lib/services/captains";
 import { addParticipant } from "@/lib/services/eventdesk";
 import { canHaveCaptain } from "@/lib/pricing";
 import { isMember } from "@/lib/membership";
-import { AppError } from "@/lib/services/common";
+import { AppError, reshareLocked } from "@/lib/services/common";
 import { refund } from "@/lib/stripe";
 import { EventFields, readEventForm } from "@/components/EventFields";
 import { removePoster } from "@/lib/services/club";
@@ -69,6 +69,14 @@ async function letIn(form: FormData) {
   await attempt(`/admin/events/${id}`, () => addParticipant(prisma, owner.id, id, String(form.get("userId"))));
 }
 
+/** Shares the fixed price again among the girls on the list now (silent: no emails). */
+async function reshare(form: FormData) {
+  "use server";
+  await requireOwner();
+  const id = String(form.get("id"));
+  await attempt(`/admin/events/${id}`, () => reshareLocked(prisma, id), "priceReshared");
+}
+
 async function dropCaptain(form: FormData) {
   "use server";
   await requireOwner();
@@ -102,6 +110,13 @@ export default async function AdminEvent({ params, searchParams }: { params: Pro
       <p><a href="/admin/events" className="meta">← Events</a> · <a href={`/app/events/${id}`} className="meta">Open as the girls see it (and mark attendance)</a></p>
       <h1>{e.title}</h1>
       <p className="meta">{formatDateTime(e.startsAt, "en")} · {e.status.toLowerCase()}{e.lockedAt ? ` · price fixed: ${e.lockedPriceNonMember} / ${e.lockedPriceMember} MKD` : ""}</p>
+      {e.lockedAt && e.pricingMode === "SPLIT" && (
+        <form action={reshare} className="row" style={{ gap: 8, alignItems: "center" }}>
+          <input type="hidden" name="id" value={e.id} />
+          <button className="btn sm" type="submit">↻ Recalculate the price for the girls on the list now</button>
+          <span className="meta">Shares the court again among everyone signed up now. No emails.</span>
+        </form>
+      )}
       <Flash sp={sp} locale="en" />
       {sp.ok === "refundsFailed" && <p className="notice err">Some Stripe refunds failed. Refund them in the Stripe dashboard.</p>}
 

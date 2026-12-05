@@ -277,6 +277,22 @@ describe("editing events", () => {
     expect(r.status).toBe("CONFIRMED");
   });
 
+  it("a fusion event with no price takes sign-ups, nothing to pay", async () => {
+    const { createEvent } = await import("@/lib/services/events");
+    const { reserve } = await import("@/lib/services/reservations");
+    const { readEventForm } = await import("@/components/EventFields");
+    const owner = await girl({ owner: true });
+    const m = await girl({ member: true });
+    const f = new FormData();
+    f.set("kind", "FUSION"); f.set("title", "Winter Escape"); f.set("startsAt", "2030-01-10T18:00"); f.set("priceNonMember", "1500"); f.set("priceMember", "1200");
+    const input = readEventForm(f);
+    expect(input).toMatchObject({ priceNonMember: null, priceMember: null, totalCost: null });
+    const e = await createEvent(db, owner.id, { ...input, startsAt: new Date(T0.getTime() + 4 * 86400_000), minSpots: 2, maxSpots: 12 }, T0);
+    const r = await reserve(db, m.id, e.id, new Date(T0.getTime() + 3600_000));
+    expect(r.status).toBe("CONFIRMED");
+    expect(r.amountDue ?? 0).toBe(0);
+  });
+
   it("a fusion event can open for sign-ups with the price hidden publicly", async () => {
     const { createEvent, editEvent } = await import("@/lib/services/events");
     const { reserve } = await import("@/lib/services/reservations");
@@ -773,12 +789,11 @@ describe("events without a price", () => {
     const { reserve } = await import("@/lib/services/reservations");
     const owner = await girl({ owner: true });
     const m = await girl({ member: true });
-    const base = { kind: "FUSION" as const, title: "Sip & Serve", startsAt: new Date(T0.getTime() + 10 * 86400_000), minSpots: 1, maxSpots: 20, pricingMode: "SPLIT" as const };
+    const base = { kind: "WEEKLY" as const, title: "Sip & Serve", startsAt: new Date(T0.getTime() + 10 * 86400_000), minSpots: 1, maxSpots: 20, pricingMode: "PER_PERSON" as const };
     const ev = await createEvent(db, owner.id, base, T0);
-    expect(ev.pricingMode).toBe("ONLINE");
     expect(await code(reserve(db, m.id, ev.id, T0))).toBe("PRICE_NOT_SET");
-    await updateEvent(db, ev.id, { ...base, priceNonMember: 1800, priceMember: 1500 });
-    expect((await reserve(db, m.id, ev.id, T0)).status).toBe("PENDING_PAYMENT");
+    await updateEvent(db, ev.id, { ...base, priceNonMember: 500 });
+    expect((await reserve(db, m.id, ev.id, T0)).status).toBe("CONFIRMED");
   });
 });
 

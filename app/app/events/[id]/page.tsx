@@ -310,6 +310,8 @@ export default async function EventPage({ params, searchParams }: Params) {
 
   const attendanceOpen = now.getTime() >= e.startsAt.getTime() - 3 * 3600_000 && now.getTime() <= e.startsAt.getTime() + 7 * 86400_000;
   const goingCount = confirmed.length + guests.length;
+  // Fusion: how many signed up is the organiser's to know; the girls see only the bar filling up.
+  const hideCount = e.kind === "FUSION" && !user.isOwner;
 
   return (
     <article className="event-page">
@@ -379,7 +381,9 @@ export default async function EventPage({ params, searchParams }: Params) {
           </div>
           <div>
             <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (goingCount / e.maxSpots) * 100)}%` }} /></div>
-            <p className="meta" style={{ marginTop: 6 }}>{goingCount} / {e.maxSpots} {t.going} · min {e.minSpots}{e.waiting ? ` · ${e.waiting} ${t.waitlist}` : ""}</p>
+            {hideCount ? (
+              goingCount >= e.maxSpots ? <p className="meta" style={{ marginTop: 6 }}>{t.fusionFull}</p> : null
+            ) : <p className="meta" style={{ marginTop: 6 }}>{goingCount} / {e.maxSpots} {t.going} · min {e.minSpots}{e.waiting ? ` · ${e.waiting} ${t.waitlist}` : ""}</p>}
           </div>
 
           {e.range && e.hidePrice && !mine && !user.isOwner && (
@@ -409,13 +413,13 @@ export default async function EventPage({ params, searchParams }: Params) {
             </div>
           )}
 
-          {e.status === "APPROVED" && e.startsAt > now && !e.range && !mine && (
+          {e.status === "APPROVED" && e.startsAt > now && !e.range && !mine && e.kind !== "FUSION" && (
             <div className="notice">
               <strong>{t.priceSoon}</strong>
               <p className="meta" style={{ margin: "4px 0 0" }}>{t.priceSoonHint}</p>
             </div>
           )}
-          {e.status === "APPROVED" && e.startsAt > now && (e.range || mine) && (
+          {e.status === "APPROVED" && e.startsAt > now && (e.range || mine || e.kind === "FUSION") && (
             <div className="stack">
               {!mine && locked && <p className="meta">{t.lateSignupHint}</p>}
               {!mine && (
@@ -434,7 +438,7 @@ export default async function EventPage({ params, searchParams }: Params) {
                     </>
                   ) : (
                     <button className="btn pink wide" type="submit">
-                      {e.confirmed >= e.maxSpots ? t.joinWaitlist : e.kind === "FUSION" ? t.reservePay : t.reserve}
+                      {e.confirmed >= e.maxSpots ? t.joinWaitlist : e.kind === "FUSION" && e.range ? t.reservePay : t.reserve}
                     </button>
                   )}
                 </form>
@@ -507,7 +511,7 @@ export default async function EventPage({ params, searchParams }: Params) {
         </aside>
       </div>
 
-      <section className="ev-section">
+      {!hideCount && <section className="ev-section">
         <h2>{t.whoIsGoing} <span className="meta">({goingCount})</span></h2>
         {goingCount === 0 ? (
           <p className="meta">–</p>
@@ -527,7 +531,7 @@ export default async function EventPage({ params, searchParams }: Params) {
             ))}
           </ul>
         )}
-      </section>
+      </section>}
 
       {mayNote || notes.length > 0 ? (
         <section className="ev-section" id="notes">

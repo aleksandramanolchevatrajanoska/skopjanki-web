@@ -23,7 +23,7 @@ export type ReserveResult = {
 
 function fusionPrice(e: Event, member: boolean) {
   const p = pricesFor(e, 0, 0);
-  if (!p) throw new AppError("PRICE_MISSING");
+  if (!p) return 0; // no price: a plain sign-up, nothing to pay on the site
   return member ? p.member : p.nonMember;
 }
 
@@ -35,7 +35,8 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
     const event = await tx.event.findUnique({ where: { id: eventId } });
     if (!event || event.status !== "APPROVED") throw new AppError("EVENT_NOT_OPEN");
     if (event.startsAt <= now) throw new AppError("EVENT_STARTED");
-    if (!hasPrice(event)) throw new AppError("PRICE_NOT_SET"); // announced, sign-ups open once it has a price
+    // Announced terms open once they have a price; fusion events can take sign-ups with no price at all.
+    if (event.kind !== "FUSION" && !hasPrice(event)) throw new AppError("PRICE_NOT_SET");
     // Sign-ups stay open until the start; only leaving in the last 24 hours needs approval.
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
     if (user.status !== "APPROVED") throw new AppError("NOT_APPROVED");

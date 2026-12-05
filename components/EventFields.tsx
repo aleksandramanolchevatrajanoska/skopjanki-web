@@ -82,12 +82,7 @@ export function EventFields({ locale, partners, businesses = [], e, owner }: { l
             <input type="checkbox" name="noEarly" defaultChecked={e ? e.memberEarlyHours === 0 : false} /> {t.noEarlyLabel}
           </label>
         )}
-        {owner && (
-          <label className="row check" style={{ fontWeight: 400, alignSelf: "end" }}>
-            <input type="hidden" name="hidePriceField" value="1" />
-            <input type="checkbox" name="hidePrice" defaultChecked={Boolean(e?.hidePrice)} /> {t.hidePriceLabel}
-          </label>
-        )}
+
         <div><label htmlFor="durationMin">{t.durationLabel}</label><input id="durationMin" name="durationMin" type="number" min={15} step={15} defaultValue={e?.durationMin ?? ""} placeholder={e?.kind === "FUSION" ? "180" : "90"} /></div>
       </div>
       <label htmlFor="tagline">{t.taglineLabel}</label>
@@ -100,6 +95,8 @@ export function EventFields({ locale, partners, businesses = [], e, owner }: { l
       <textarea id="videoUrls" name="videoUrls" rows={2} defaultValue={(e?.videoUrls ?? []).join("\n")} placeholder={"https://www.instagram.com/reel/...\nhttps://youtube.com/shorts/..."} />
       {owner ? (
         <>
+          <p className="meta fusion-only">{t.fusionNoPrice}</p>
+          <div className="price-fields">
           <label htmlFor="pricingMode">{t.pricingMode}</label>
           <select id="pricingMode" name="pricingMode" defaultValue={e?.pricingMode ?? "SPLIT"}>
             <option value="SPLIT">{t.modeSplit}</option>
@@ -110,6 +107,7 @@ export function EventFields({ locale, partners, businesses = [], e, owner }: { l
             <div><label htmlFor="totalCost">{t.totalCost}</label><input id="totalCost" name="totalCost" type="number" min={0} defaultValue={e?.totalCost ?? ""} /></div>
             <div><label htmlFor="priceNonMember">{t.priceNonMemberLabel}</label><input id="priceNonMember" name="priceNonMember" type="number" min={0} defaultValue={e?.priceNonMember ?? ""} /></div>
             <div><label htmlFor="priceMember">{t.priceMemberLabel} <span className="meta">({t.priceMemberHint})</span></label><input id="priceMember" name="priceMember" type="number" min={0} defaultValue={e?.priceMember ?? ""} /></div>
+          </div>
           </div>
         </>
       ) : (
@@ -137,6 +135,8 @@ export function EventFields({ locale, partners, businesses = [], e, owner }: { l
 
 export function readEventForm(form: FormData): EventInput {
   const local = str(form.get("startsAt"));
+  // Fusion events have no price: girls just sign up (the price fields are hidden for Fusion).
+  const fusion = str(form.get("kind")) === "FUSION";
   return {
     kind: (str(form.get("kind")) || "WEEKLY") as EventKind,
     title: str(form.get("title")),
@@ -166,7 +166,9 @@ export function readEventForm(form: FormData): EventInput {
         str(form.get("pricingMode")) === "PER_PERSON"
         ? { totalCost: null, priceNonMember: int(form.get("price")) ?? 0, priceMember: null }
         : { totalCost: int(form.get("price")) ?? 0, priceNonMember: null, priceMember: null }
-      : { totalCost: int(form.get("totalCost")), priceNonMember: int(form.get("priceNonMember")), priceMember: int(form.get("priceMember")) }),
+      : fusion
+        ? { totalCost: null, priceNonMember: null, priceMember: null }
+        : { totalCost: int(form.get("totalCost")), priceNonMember: int(form.get("priceNonMember")), priceMember: int(form.get("priceMember")) }),
   };
 }
 

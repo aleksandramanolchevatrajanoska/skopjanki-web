@@ -548,3 +548,8 @@ nav.tabs{display:block;overflow:visible}
 .receipt-foot{text-align:center;margin:0;font-size:.72rem}
 .notice.trial{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--pink)}.notice.trial.over{border-color:var(--warn)}
 .paysoff-line{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:var(--soft);color:#432344;font-weight:600}
+
+/* Event form: Fusion has no price, so its price fields are hidden. */
+.fusion-only{display:none}
+form:has(#kind option[value="FUSION"]:checked) .price-fields{display:none}
+form:has(#kind option[value="FUSION"]:checked) .fusion-only{display:block}

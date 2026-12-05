@@ -38,8 +38,9 @@ export function EventCardView({ e, locale, member }: { e: EventCard; locale: Loc
       {e.tagline && <p style={{ margin: 0 }}>{e.tagline}</p>}
       <p className="meta">{formatDateTime(e.startsAt, locale)}{e.place ? ` · ${e.place}` : e.partner ? ` · ${e.partner.name}` : e.business ? ` · ${e.business.name}` : past ? "" : ` · ${t.placeTba}`}</p>
       {!past && <div className="bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>}
-      {!past && <p className="meta">{e.confirmed} / {e.maxSpots} {t.going}{e.waiting ? ` · ${e.waiting} ${t.waitlist}` : ""}</p>}
-      {!e.range && !past && e.status === "APPROVED" && <p className="meta" style={{ marginTop: 6 }}>{t.priceSoon}</p>}
+      {!past && e.kind === "FUSION" && e.confirmed >= e.maxSpots && <p className="meta">{t.fusionFull}</p>}
+      {!past && e.kind !== "FUSION" && <p className="meta">{e.confirmed} / {e.maxSpots} {t.going}{e.waiting ? ` · ${e.waiting} ${t.waitlist}` : ""}</p>}
+      {!e.range && !past && e.status === "APPROVED" && e.kind !== "FUSION" && <p className="meta" style={{ marginTop: 6 }}>{t.priceSoon}</p>}
       {e.range && e.hidePrice && !e.mine && <p className="meta" style={{ marginTop: 6 }}>{t.pricePrivate}</p>}
       {e.range && !(e.hidePrice && !e.mine) && (
         <p style={{ marginTop: 6 }}>

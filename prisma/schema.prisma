@@ -171,6 +171,7 @@ model Event {
   priceMember       Int? // ONLINE (fusion member price). PER_PERSON uses discount
   memberDiscountPct Int         @default(20)
   memberEarlyHours  Int         @default(48)
+  hidePrice         Boolean     @default(false) // price not shown publicly; she sees it when she pays
   lockHours         Int         @default(48) // price locks & late-cancel window
   publishedAt       DateTime?
   lockedAt          DateTime?

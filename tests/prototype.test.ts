@@ -277,6 +277,24 @@ describe("editing events", () => {
     expect(r.status).toBe("CONFIRMED");
   });
 
+  it("a fusion event can open for sign-ups with the price hidden publicly", async () => {
+    const { createEvent, editEvent } = await import("@/lib/services/events");
+    const { reserve } = await import("@/lib/services/reservations");
+    const { composeWeekly } = await import("@/lib/services/weekly");
+    const owner = await girl({ owner: true });
+    const m = await girl({ member: true });
+    const base = { kind: "FUSION" as const, title: "Winter Escape", startsAt: new Date(T0.getTime() + 4 * 86400_000), minSpots: 2, maxSpots: 12, pricingMode: "ONLINE" as const, priceNonMember: 1500, priceMember: 1200 };
+    const e = await createEvent(db, owner.id, { ...base, hidePrice: true }, T0);
+    expect(e.hidePrice).toBe(true);
+    const r = await reserve(db, m.id, e.id, new Date(T0.getTime() + 3600_000));
+    expect(r.amountDue).toBe(1200); // she sees and pays it at checkout
+    const letter = await composeWeekly(db, "en", T0, true);
+    expect(letter.text).toContain("Winter Escape");
+    expect(letter.text).not.toContain("1500");
+    await editEvent(db, owner.id, e.id, base); // a form without the field leaves it as it is
+    expect((await db.event.findUniqueOrThrow({ where: { id: e.id } })).hidePrice).toBe(true);
+  });
+
   it("the organiser can switch off the members' first 48 hours on a club event", async () => {
     const { createEvent, editEvent } = await import("@/lib/services/events");
     const { reserve } = await import("@/lib/services/reservations");
@@ -576,7 +594,7 @@ describe("participants managed by the captain or organiser", () => {
     const r = await addParticipant(db, owner.id, ev.id, a.id);
     expect(r).toMatchObject({ status: "CONFIRMED", isMember: true });
     await db.debt.create({ data: { userId: a.id, eventId: ev.id, amount: 300, reason: "NO_SHOW" } });
-    await removeParticipant(db, owner.id, ev.id, a.id);
+    await removeParticipant(db, owner.id, ev.id, a.id, T0); // days before: nothing owed
     expect((await db.reservation.findUniqueOrThrow({ where: { eventId_userId: { eventId: ev.id, userId: a.id } } })).status).toBe("CANCELLED");
     expect(await db.debt.count({ where: { userId: a.id, eventId: ev.id } })).toBe(0);
   });

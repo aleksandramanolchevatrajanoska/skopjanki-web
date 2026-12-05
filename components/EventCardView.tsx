@@ -40,7 +40,8 @@ export function EventCardView({ e, locale, member }: { e: EventCard; locale: Loc
       {!past && <div className="bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>}
       {!past && <p className="meta">{e.confirmed} / {e.maxSpots} {t.going}{e.waiting ? ` · ${e.waiting} ${t.waitlist}` : ""}</p>}
       {!e.range && !past && e.status === "APPROVED" && <p className="meta" style={{ marginTop: 6 }}>{t.priceSoon}</p>}
-      {e.range && (
+      {e.range && e.hidePrice && !e.mine && <p className="meta" style={{ marginTop: 6 }}>{t.pricePrivate}</p>}
+      {e.range && !(e.hidePrice && !e.mine) && (
         <p style={{ marginTop: 6 }}>
           {isFree(e.range) ? (
             <strong>{t.freeEvent}</strong>

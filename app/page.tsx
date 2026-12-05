@@ -204,7 +204,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 <span className="tag cap" style={{ alignSelf: "flex-start" }}>♛ {nextFusion.membersOnly ? t.membersOnlyTag : t.membersFirstTag}</span>
                 <strong>{nextFusion.title}</strong>
                 <span>{formatDateTime(nextFusion.startsAt, locale)}{nextFusion.place ? ` · ${nextFusion.place}` : nextFusion.partner ? ` · ${nextFusion.partner.name}` : ""}</span>
-                <span>{t.member} {nextFusion.priceMember} MKD · {t.nonMember} {nextFusion.priceNonMember} MKD</span>
+                {nextFusion.hidePrice ? <span>{t.pricePrivate}</span> : nextFusion.priceNonMember != null && <span>{t.member} {nextFusion.priceMember} MKD · {t.nonMember} {nextFusion.priceNonMember} MKD</span>}
               </a>
             ) : (
               <p>{t.nextFusionEmpty}</p>

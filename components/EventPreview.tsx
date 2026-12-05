@@ -41,7 +41,9 @@ export async function EventPreview({ id, pending }: { id: string; pending: boole
         <p style={{ margin: 0 }}>◷ {formatDateTime(e.startsAt, locale)}</p>
         <p style={{ margin: 0 }}>⌖ {place || t.placeTba}</p>
         <p className="meta" style={{ margin: 0 }}>{e.confirmed} / {e.maxSpots} {t.going}</p>
-        {e.range ? (
+        {e.range && e.hidePrice ? (
+          <p className="meta" style={{ margin: 0 }}>{t.pricePrivate}</p>
+        ) : e.range ? (
           <p style={{ margin: 0 }}>
             {isFree(e.range) ? <strong>{t.freeEvent}</strong> : <>{t.nonMember}: <strong>{fmtPrice(e.range.nonMember, t.freeWord)}</strong> · ♛ {t.member}: <strong>{fmtPrice(e.range.member, t.freeWord)}</strong></>}
           </p>

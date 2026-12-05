@@ -51,7 +51,7 @@ export default async function Membership({ searchParams }: { searchParams: Promi
   const user = await requireApproved();
   const { t, locale } = await getT(user.locale);
   const member = isMember(user);
-  const upcoming = (await loadEventCards({ status: "APPROVED", startsAt: { gt: new Date() } }, user.id)).filter((e) => e.range);
+  const upcoming = (await loadEventCards({ status: "APPROVED", startsAt: { gt: new Date() } }, user.id)).filter((e) => e.range && !e.hidePrice);
   const chosen = upcoming.find((e) => e.id === sp.e) ?? upcoming[0];
   return (
     <>

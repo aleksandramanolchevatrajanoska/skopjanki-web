@@ -382,7 +382,13 @@ export default async function EventPage({ params, searchParams }: Params) {
             <p className="meta" style={{ marginTop: 6 }}>{goingCount} / {e.maxSpots} {t.going} · min {e.minSpots}{e.waiting ? ` · ${e.waiting} ${t.waitlist}` : ""}</p>
           </div>
 
-          {e.range && (
+          {e.range && e.hidePrice && !mine && !user.isOwner && (
+            <div>
+              <p className="label">{t.price}</p>
+              <p className="meta">{t.pricePrivateHint}</p>
+            </div>
+          )}
+          {e.range && !(e.hidePrice && !mine && !user.isOwner) && (
             <div>
               <p className="label">{e.lockedAt ? t.priceLocked : t.price}</p>
               <p className="price">{isFree(e.range) ? t.freeEvent : myPrice![1] === 0 ? t.freeWord : <>{fmtRange(myPrice!)} <small className="meta">MKD</small></>}</p>

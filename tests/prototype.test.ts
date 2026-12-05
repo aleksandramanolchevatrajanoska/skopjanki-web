@@ -7,12 +7,15 @@ const code = (p: Promise<unknown>) => p.then(() => "OK", (e) => e.code ?? String
 beforeEach(reset);
 
 describe("agenda", () => {
-  it("reads one line per slot, with or without a time", () => {
+  it("reads one line per slot, with or without a time", async () => {
     expect(parseAgenda("11:00 Yoga\n12.30 - Brunch & mimosas\n\nGoodie bags")).toEqual([
       ["11:00", "Yoga"],
       ["12:30", "Brunch & mimosas"],
       ["", "Goodie bags"],
     ]);
+    expect(parseAgenda("13:30 - 14:00 Meditation\n14.00–15.00 Sauna&Relax")).toEqual([["13:30–14:00", "Meditation"], ["14:00–15:00", "Sauna&Relax"]]);
+    const { agendaRow } = await import("@/lib/views");
+    expect(agendaRow(["13:30", "14:00 Meditation"])).toEqual(["13:30–14:00", "Meditation"]);
   });
 });
 

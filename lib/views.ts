@@ -87,3 +87,9 @@ export function isFree(r: { nonMember: [number, number]; member: [number, number
 export function fmtPrice(r: [number, number], free: string) {
   return r[1] === 0 ? free : `${fmtRange(r)} MKD`;
 }
+
+/** An agenda line for display; also mends lines saved before time ranges were read ("13:30" + "14:00 Yoga"). */
+export function agendaRow([time, label]: [string, string]): [string, string] {
+  const m = time && !time.includes("–") ? /^(\d{1,2}:\d{2})\s+(.*)$/.exec(label) : null;
+  return m ? [`${time}–${m[1]}`, m[2]] : [time, label];
+}

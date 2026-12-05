@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
 import { isMembersOnly } from "@/lib/membership";
-import { fmtPrice, isFree, loadEventCards, posterUrl } from "@/lib/views";
+import { agendaRow, fmtPrice, isFree, loadEventCards, posterUrl } from "@/lib/views";
 import { formatDateTime } from "@/lib/time";
 
 /**
@@ -54,7 +54,7 @@ export async function EventPreview({ id, pending }: { id: string; pending: boole
 
       {e.description && <p className="ev-desc" style={{ marginTop: 16 }}>{e.description}</p>}
       {agenda.length > 0 && (
-        <ul className="agenda">{agenda.map(([time, label], i) => <li key={i}>{time && <strong>{time}</strong>} {label}</li>)}</ul>
+        <ul className="agenda">{agenda.map(agendaRow).map(([time, label], i) => <li key={i}>{time && <strong>{time}</strong>} {label}</li>)}</ul>
       )}
 
       {!past && (

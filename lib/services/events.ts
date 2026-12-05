@@ -17,8 +17,11 @@ export function parseAgenda(text: string): [string, string][] {
     .filter(Boolean)
     .slice(0, 12)
     .map((l) => {
-      const m = /^(\d{1,2}[:.]\d{2})\s*[-–·]?\s*(.*)$/.exec(l);
-      return m ? [m[1].replace(".", ":"), m[2].slice(0, 80)] : ["", l.slice(0, 80)];
+      // "13:30 Yoga", "13:30 - 14:00 Yoga" (a time range) or just "Yoga".
+      const m = /^(\d{1,2}[:.]\d{2})(?:\s*[-–]\s*(\d{1,2}[:.]\d{2}))?\s*[-–·|]?\s*(.*)$/.exec(l);
+      if (!m) return ["", l.slice(0, 80)];
+      const time = m[1].replace(".", ":") + (m[2] ? `–${m[2].replace(".", ":")}` : "");
+      return [time, m[3].slice(0, 80)];
     });
 }
 

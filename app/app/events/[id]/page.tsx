@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
 import { isMember, isMembersOnly, TRIAL_EVENTS } from "@/lib/membership";
 import { attempt, str } from "@/lib/act";
-import { fmtPrice, fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
+import { agendaRow, fmtPrice, fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
 import { formatDateTime, isDateTba } from "@/lib/time";
 import { lockTime, AppError, trialEventsUsed } from "@/lib/services/common";
 import { reserve, cancelReservation, acceptOffer, changesLocked, requestLeave, decideLeave } from "@/lib/services/reservations";
@@ -347,7 +347,7 @@ export default async function EventPage({ params, searchParams }: Params) {
             <div>
               <p className="label">{t.agendaTitle}</p>
               <ul className="agenda">
-                {agenda.map(([time, label], i) => <li key={i}>{time && <strong>{time}</strong>} {label}</li>)}
+                {agenda.map(agendaRow).map(([time, label], i) => <li key={i}>{time && <strong>{time}</strong>} {label}</li>)}
               </ul>
             </div>
           )}
@@ -383,7 +383,7 @@ export default async function EventPage({ params, searchParams }: Params) {
             <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (goingCount / e.maxSpots) * 100)}%` }} /></div>
             {hideCount ? (
               goingCount >= e.maxSpots ? <p className="meta" style={{ marginTop: 6 }}>{t.fusionFull}</p> : null
-            ) : <p className="meta" style={{ marginTop: 6 }}>{goingCount} / {e.maxSpots} {t.going} · min {e.minSpots}{e.waiting ? ` · ${e.waiting} ${t.waitlist}` : ""}</p>}
+            ) : <p className="meta" style={{ marginTop: 6 }}>{goingCount} / {e.maxSpots} {t.going} · min {e.minSpots}{e.waiting ? ` · ${e.waiting} ${t.waitlist}` : ""}{e.kind === "FUSION" ? ` · ${t.onlyYouSeeCount}` : ""}</p>}
           </div>
 
           {e.range && e.hidePrice && !mine && !user.isOwner && (
@@ -512,7 +512,7 @@ export default async function EventPage({ params, searchParams }: Params) {
       </div>
 
       {!hideCount && <section className="ev-section">
-        <h2>{t.whoIsGoing} <span className="meta">({goingCount})</span></h2>
+        <h2>{t.whoIsGoing} <span className="meta">({goingCount}){e.kind === "FUSION" ? ` · ${t.onlyYouSeeCount}` : ""}</span></h2>
         {goingCount === 0 ? (
           <p className="meta">–</p>
         ) : (

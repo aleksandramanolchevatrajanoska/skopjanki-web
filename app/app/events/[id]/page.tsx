@@ -453,7 +453,12 @@ export default async function EventPage({ params, searchParams }: Params) {
                   </p>}
                 </div>
               )}
-              {mine?.status === "WAITLIST" && <p className="notice">{t.onWaitlist}</p>}
+              {mine?.status === "WAITLIST" && (
+                <div className="notice">
+                  <p style={{ margin: 0 }}><strong>{t.waitlistNoSeat.replace("{n}", String(waitingList.findIndex((p) => p.userId === user.id) + 1 || 1))}</strong></p>
+                  <p style={{ margin: "6px 0 0" }}>{earlyWaitNow ? `${t.membersFirstUntil} ${formatDateTime(e.earlyUntil!, locale)}. ${t.earlyWaitHint}` : t.onWaitlist}</p>
+                </div>
+              )}
               {mine?.status === "PENDING_PAYMENT" && (
                 <form action={doPay}>
                   <input type="hidden" name="eventId" value={e.id} />

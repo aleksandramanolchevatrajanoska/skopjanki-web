@@ -74,7 +74,7 @@ export async function runLifecycle(db: Db, now = new Date()) {
   const soon = await db.event.findMany({
     where: { status: "APPROVED", reminderSentAt: null, startsAt: { gt: now, lte: new Date(now.getTime() + 12 * HOUR) } },
     include: {
-      reservations: { where: { status: "CONFIRMED" }, include: { user: true } },
+      reservations: { where: { status: { in: ["CONFIRMED", "WAITLIST"] } }, include: { user: true } },
       captain: true,
       partner: { select: { name: true, address: true, mapsUrl: true } },
       business: { select: { name: true } },
@@ -83,6 +83,8 @@ export async function runLifecycle(db: Db, now = new Date()) {
   });
   for (const e of soon) {
     await db.event.update({ where: { id: e.id }, data: { reminderSentAt: now } });
+    const waiting = e.reservations.filter((r) => r.status === "WAITLIST");
+    e.reservations = e.reservations.filter((r) => r.status === "CONFIRMED");
     const out: Outbox = [];
     const people = e.reservations.length + e._count.guests;
     const c = payingCounts(e, e.reservations);
@@ -121,6 +123,17 @@ export async function runLifecycle(db: Db, now = new Date()) {
           ``,
           `Skopjanki`,
         ].filter((l, i, a) => l !== "" || (a[i - 1] ?? "") !== "").join("\n"),
+      });
+    }
+    // Girls still on the waiting list hear it straight: no seat opened, so don't come.
+    for (const w of waiting) {
+      const mk = w.user.locale !== "en";
+      out.push({
+        to: w.user.email,
+        subject: mk ? `Не се ослободи место: ${e.title}` : `No seat opened: ${e.title}`,
+        text: mk
+          ? `Здраво ${w.user.name}!\n\nЗа жал, на „${e.title}“ (${formatDateTime(e.startsAt, "mk")}) не се ослободи место, па остануваш на листата на чекање и овој пат немаш место. Ако некоја откаже во последен момент, ќе ти пишеме.\n\nСе гледаме следниот пат!\nСкопјанки`
+          : `Hi ${w.user.name}!\n\nSorry, no seat opened for "${e.title}" (${formatDateTime(e.startsAt, "en")}), so you stay on the waiting list and don't have a seat this time. If someone cancels at the last minute, we'll email you.\n\nSee you next time!\nSkopjanki`,
       });
     }
     await flush(out);

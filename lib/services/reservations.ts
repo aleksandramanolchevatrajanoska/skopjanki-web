@@ -79,6 +79,26 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
 
     if (status === "CONFIRMED") await handleReplacement(tx, event, now, out);
     await tellOrganiser(tx, event, user, status === "CONFIRMED" ? "Нова пријава" : status === "WAITLIST" ? "На листа на чекање" : "Пријава, чека плаќање", now, out);
+    if (status === "WAITLIST") {
+      // Say it plainly: she has NO seat yet. Girls read "signed up" as "I'm in".
+      const place = await tx.reservation.count({ where: { eventId, status: "WAITLIST", createdAt: { lte: r.createdAt } } });
+      const mk = user.locale !== "en";
+      const link = appUrl(`/app/events/${eventId}`);
+      const why = earlyWait
+        ? mk
+          ? `Првите 48 часа настанот е само за членки (до ${formatDateTime(early!, "mk")}). Тогаш, ако остане место, влегуваш по редот на пријавување и ќе добиеш email „Влезе“.`
+          : `For the first 48 hours this event is for members only (until ${formatDateTime(early!, "en")}). Then, if a seat is left, you're in, in the order you joined, and you'll get a "You're in" email.`
+        : mk
+          ? `Сите места се пополнети. Ако некоја откаже, местото оди на следната од листата и ќе добиеш email.`
+          : `All seats are taken. If someone cancels, the seat goes to the next girl on the list and you'll get an email.`;
+      out.push({
+        to: user.email,
+        subject: mk ? `Листа на чекање (#${place}): ${event.title} · уште немаш место` : `Waiting list (#${place}): ${event.title} · no seat yet`,
+        text: mk
+          ? `Здраво ${user.name}!\n\nНа листа на чекање си за „${event.title}“ (${formatDateTime(event.startsAt, "mk")}). Си #${place} на листата.\n\nВАЖНО: ова НЕ е потврдено место. Не доаѓај додека не добиеш email „Влезе“.\n\n${why}\n\n${link}\n\nСкопјанки`
+          : `Hi ${user.name}!\n\nYou're on the waiting list for "${event.title}" (${formatDateTime(event.startsAt, "en")}). You're #${place} on the list.\n\nIMPORTANT: this is NOT a confirmed seat. Don't come unless you get a "You're in" email.\n\n${why}\n\n${link}\n\nSkopjanki`,
+      });
+    }
     return { reservationId: r.id, status, amountDue };
   });
   await flush(out);

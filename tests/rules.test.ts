@@ -37,12 +37,19 @@ describe("members first, then everyone", () => {
     expect((await reserve(db, member.id, e.id, hours(1))).status).toBe("CONFIRMED");
     expect((await reserve(db, a.id, e.id, hours(10))).status).toBe("WAITLIST");
     expect((await reserve(db, b.id, e.id, hours(20))).status).toBe("WAITLIST");
+    // She is told plainly that she has no seat yet, and her place in line.
+    const told = (await db.emailLog.findMany()).map((m) => m.subject);
+    expect(told.some((s) => /\(#1\).*no seat yet|\(#1\).*уште немаш место/.test(s))).toBe(true);
+    expect(told.some((s) => /\(#2\)/.test(s))).toBe(true);
     await releaseEarlyWaitlists(db, hours(47));
     expect((await db.reservation.findFirstOrThrow({ where: { userId: a.id } })).status).toBe("WAITLIST"); // not yet
     await releaseEarlyWaitlists(db, hours(48));
     const st = async (id: string) => (await db.reservation.findFirstOrThrow({ where: { userId: id, eventId: e.id } })).status;
     expect(await st(a.id)).toBe("CONFIRMED"); // first in line gets the last seat
     expect(await st(b.id)).toBe("WAITLIST"); // full: stays waiting
+    // 12 hours before, whoever is still waiting hears that no seat opened.
+    await runLifecycle(db, new Date(e.startsAt.getTime() - 11 * 3600_000));
+    expect((await db.emailLog.findMany()).some((m) => /No seat opened|Не се ослободи место/.test(m.subject))).toBe(true);
   });
 });
 

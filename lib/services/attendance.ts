@@ -11,8 +11,8 @@ async function assertCaptainOrOwner(db: Db, actorId: string, eventId: string) {
 }
 
 /**
- * The captain marks who came. Girls who did not come owe their locked price to the club,
- * and the price for the girls who came is recalculated so the partner gets the full amount.
+ * The captain marks who came. Nobody owes anything for not coming (the club pays the partner for
+ * empty seats); the girls who came pay the locked price, or less if more girls came.
  */
 export async function saveAttendance(db: Db, actorId: string, eventId: string, attendedUserIds: string[], now = new Date()): Promise<Prices | null> {
   const e0 = await assertCaptainOrOwner(db, actorId, eventId);
@@ -30,15 +30,8 @@ export async function saveAttendance(db: Db, actorId: string, eventId: string, a
       await tx.reservation.update({ where: { id: r.id }, data: { attended } });
       r.attended = attended;
       if (r.userId === e.captainId) continue;
-      if (!attended) {
-        await tx.debt.upsert({
-          where: { userId_eventId: { userId: r.userId, eventId } },
-          create: { userId: r.userId, eventId, amount: r.isMember ? locked.member : locked.nonMember, reason: "NO_SHOW" },
-          update: {},
-        });
-      } else {
-        await tx.debt.deleteMany({ where: { userId: r.userId, eventId, reason: "NO_SHOW", paidAt: null } });
-      }
+      // Nobody owes for not coming: the club settles empty seats with the partner.
+      if (attended) await tx.debt.deleteMany({ where: { userId: r.userId, eventId, reason: "NO_SHOW", paidAt: null } });
     }
     // Girls the captain added by hand ("guest:<id>") count like everyone else who came.
     const guests = await tx.eventGuest.findMany({ where: { eventId } });
@@ -50,7 +43,9 @@ export async function saveAttendance(db: Db, actorId: string, eventId: string, a
     const c = payingCounts(e, rs, true);
     const gm = guests.filter((g) => g.attended && g.isMember).length;
     const gn = guests.filter((g) => g.attended && !g.isMember).length;
-    return pricesFor(e, c.nonMembers + gn, c.members + gm);
+    // Girls who came pay the locked price, or less if more came than signed up; never more.
+    const now2 = pricesFor(e, c.nonMembers + gn, c.members + gm);
+    return now2 ? { member: Math.min(now2.member, locked.member), nonMember: Math.min(now2.nonMember, locked.nonMember) } : locked;
   });
   await flush(out);
   return prices;

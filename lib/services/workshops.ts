@@ -1,8 +1,12 @@
 import { pricesFor } from "../pricing";
 import { AppError, type Db } from "./common";
 
-/** What share of a workshop's takings goes to Skopjanki, unless the organiser sets another. */
-export const DEFAULT_COMMISSION_PCT = 15;
+/**
+ * What share of a workshop's takings goes to Skopjanki. We share the takings the way we share the
+ * work: a member's own workshop gives Skopjanki nothing; the organiser sets a share per workshop
+ * only when Skopjanki helps organise it.
+ */
+export const DEFAULT_COMMISSION_PCT = 0;
 
 export async function commissionPct(db: Db) {
   const row = await db.setting.findUnique({ where: { key: "workshop.commissionPct" } });
@@ -42,6 +46,10 @@ export async function workshopCommission(db: Db, eventId: string) {
   return { girls: came.length + guests.length, collected, pct, owed: Math.round((collected * pct) / 100), final: closed, paidAt: e.commissionPaidAt };
 }
 
+export async function setWorkshopShare(db: Db, eventId: string, pct: number) {
+  await db.event.update({ where: { id: eventId }, data: { commissionPct: Math.max(0, Math.min(100, Math.round(pct))) } });
+}
+
 export async function markCommissionPaid(db: Db, eventId: string, paid: boolean, now = new Date()) {
   await db.event.update({ where: { id: eventId }, data: { commissionPaidAt: paid ? now : null } });
 }
@@ -57,5 +65,5 @@ export async function proposeWorkshop(
   checkWorkshopInput(input);
   const { proposePlanWithPoster } = await import("./club");
   const e = await proposePlanWithPoster(db, userId, input, poster, now);
-  return db.event.update({ where: { id: e.id }, data: { workshop: true, commissionPct: await commissionPct(db) } });
+  return db.event.update({ where: { id: e.id }, data: { workshop: true, commissionPct: 0 } });
 }

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
 import { isMembersOnly } from "@/lib/membership";
-import { agendaRow, fmtPrice, isFree, loadEventCards, posterUrl } from "@/lib/views";
+import { agendaRow, fmtPrice, isFree, loadEventCards, posterUrl, samePrice } from "@/lib/views";
 import { formatDateTime } from "@/lib/time";
 
 /**
@@ -45,7 +45,7 @@ export async function EventPreview({ id, pending }: { id: string; pending: boole
           <p className="meta" style={{ margin: 0 }}>{t.pricePrivate}</p>
         ) : e.range ? (
           <p style={{ margin: 0 }}>
-            {isFree(e.range) ? <strong>{t.freeEvent}</strong> : <>{t.nonMember}: <strong>{fmtPrice(e.range.nonMember, t.freeWord)}</strong> · ♛ {t.member}: <strong>{fmtPrice(e.range.member, t.freeWord)}</strong></>}
+            {isFree(e.range) ? <strong>{t.freeEvent}</strong> : samePrice(e.range) ? <><strong>{fmtPrice(e.range.member, t.freeWord)}</strong> {t.perGirl}</> : <>{t.nonMember}: <strong>{fmtPrice(e.range.nonMember, t.freeWord)}</strong> · ♛ {t.member}: <strong>{fmtPrice(e.range.member, t.freeWord)}</strong></>}
           </p>
         ) : e.kind === "FUSION" ? null : (
           <p className="meta" style={{ margin: 0 }}>{t.priceSoon}</p>

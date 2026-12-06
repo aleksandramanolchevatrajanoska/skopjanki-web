@@ -1,7 +1,7 @@
 import { appUrl, sendMail } from "../email";
 import { dicts, type Locale } from "../i18n";
 import { DAY, dateToSkopjeLocal, formatDateTime, weekKey } from "../time";
-import { fmtRange, loadEventCards } from "../views";
+import { fmtRange, loadEventCards, samePrice } from "../views";
 import { AppError, type Db } from "./common";
 import { looksLikeImage, PHOTO_TYPES, POSTER_MAX_BYTES } from "./club";
 import { isMember } from "../membership";
@@ -71,7 +71,7 @@ export async function composeWeekly(db: Db, locale: Locale, now = new Date(), me
   const images: string[] = [];
   const lines = events.map((e) => {
     const where = e.partner?.name ?? e.place ?? "";
-    const price = e.range && !e.hidePrice ? ` · ${t.member} ${fmtRange(e.range.member)} / ${t.nonMember} ${fmtRange(e.range.nonMember)} MKD` : "";
+    const price = e.range && !e.hidePrice ? (samePrice(e.range) ? ` · ${fmtRange(e.range.member)} MKD ${t.perGirl}` : ` · ${t.member} ${fmtRange(e.range.member)} / ${t.nonMember} ${fmtRange(e.range.nonMember)} MKD`) : "";
     return `• ${e.title}${e.example ? ` (${t.exampleTag})` : ""}\n  ${formatDateTime(e.startsAt, locale)}${where ? ` · ${where}` : ""}${price}\n  ${appUrl(`/app/events/${e.id}`)}`;
   });
   const subject = midweek ? t.midweekSubject : letter?.title ? `Skopjanki · ${letter.title}` : t.weeklySubject;
@@ -99,7 +99,7 @@ export async function composeWeekly(db: Db, locale: Locale, now = new Date(), me
         .map((e) => {
           const where = e.partner?.name ?? e.place ?? "";
           const tag = e.kind === "FUSION" ? C.soft : C.court;
-          const price = e.range && !e.hidePrice ? `${t.member} ${fmtRange(e.range.member)} · ${t.nonMember} ${fmtRange(e.range.nonMember)} MKD` : "";
+          const price = e.range && !e.hidePrice ? (samePrice(e.range) ? `${fmtRange(e.range.member)} MKD ${t.perGirl}` : `${t.member} ${fmtRange(e.range.member)} · ${t.nonMember} ${fmtRange(e.range.nonMember)} MKD`) : "";
           return `<tr><td style="padding:0 0 14px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.card};border:1px solid ${C.line};border-radius:16px"><tr><td style="padding:18px 20px">
 <span style="display:inline-block;background:${tag};color:${C.plum};font:600 11px/1 ${SANS};padding:6px 10px;border-radius:999px;letter-spacing:.04em">${esc(t.kinds[e.kind])}${e.example ? ` · ${esc(t.exampleTag)}` : ""}</span>

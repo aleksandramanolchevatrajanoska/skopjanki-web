@@ -78,6 +78,11 @@ export function fmtRange(r: [number, number]) {
   return r[0] === r[1] ? `${r[0]}` : `${r[0]}–${r[1]}`;
 }
 
+/** Everyone pays the same (a shared court split equally): show one price, not member / non-member. */
+export function samePrice(r: { nonMember: [number, number]; member: [number, number] }) {
+  return r.member[0] === r.nonMember[0] && r.member[1] === r.nonMember[1];
+}
+
 /** An event is free when nobody pays anything for it. */
 export function isFree(r: { nonMember: [number, number]; member: [number, number] } | null) {
   return Boolean(r && r.nonMember[1] === 0 && r.member[1] === 0);

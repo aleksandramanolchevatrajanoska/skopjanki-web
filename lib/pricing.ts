@@ -30,7 +30,8 @@ export function hasCaptainSeat(e: Pick<Event, "kind">) {
 export function pricesFor(e: PricedEvent, payingNonMembers: number, payingMembers: number): Prices | null {
   switch (e.pricingMode) {
     case "SPLIT":
-      return e.totalCost == null ? null : splitPrices(e.totalCost, payingNonMembers, payingMembers, e.memberDiscountPct);
+      // A shared court is split equally among every girl who pays (the captain plays free): no member discount.
+      return e.totalCost == null ? null : splitPrices(e.totalCost, payingNonMembers, payingMembers, 0);
     case "PER_PERSON":
       if (e.priceNonMember == null) return null;
       // A member price the organiser typed in is used as it is; otherwise it comes from the discount.

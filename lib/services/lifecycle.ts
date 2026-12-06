@@ -2,9 +2,9 @@ import { hasCaptainSeat, hasPrice, pricesFor, type Prices } from "../pricing";
 import { appUrl } from "../email";
 import { isMember } from "../membership";
 import { DAY, HOUR, formatDateTime } from "../time";
-import { flush, lockPrices, lockTime, ownerEmailsFromDb, payingCounts, upgradeNewMembers, type Db, type Outbox } from "./common";
+import { flush, lockTime, ownerEmailsFromDb, payingCounts, upgradeNewMembers, type Db, type Outbox } from "./common";
 import { partnerListMail } from "./notifications";
-import { expireStale, releaseEarlyWaitlists } from "./reservations";
+import { expireStale, releaseEarlyWaitlists, rsvpLink } from "./reservations";
 import { notifyStampWinners } from "./club";
 import { autoSendMidweek, autoSendWeekly } from "./weekly";
 
@@ -19,7 +19,8 @@ export async function runLifecycle(db: Db, now = new Date()) {
   await autoSendWeekly(db, now);
   await autoSendMidweek(db, now);
 
-  // 1. Lock cash prices 48h before weekly-type terms; tell girls, partner, and the organiser if the minimum is not reached.
+  // 1. 48h before weekly-type terms: the partner gets the list, the organiser hears if the minimum is not reached.
+  // Prices are no longer fixed: the court is split among whoever is signed up, so it drops as girls join.
   const toLock = await db.event.findMany({
     where: { status: "APPROVED", kind: { not: "FUSION" }, lockedAt: null, startsAt: { gt: now } },
   });
@@ -28,19 +29,8 @@ export async function runLifecycle(db: Db, now = new Date()) {
     if (!hasPrice(e)) continue; // no price yet: nothing to lock or announce
     const out: Outbox = [];
     await db.$transaction(async (tx) => {
-      const { prices } = await lockPrices(tx, e, now);
-      const rs = await tx.reservation.findMany({ where: { eventId: e.id, status: "CONFIRMED" }, include: { user: true } });
-      for (const r of rs) {
-        const captain = r.userId === e.captainId;
-        const debts = await tx.debt.findMany({ where: { userId: r.userId, paidAt: null, waivedAt: null } });
-        const owed = debts.reduce((s, d) => s + d.amount, 0);
-        const price = captain ? 0 : r.isMember ? prices.member : prices.nonMember;
-        out.push({
-          to: r.user.email,
-          subject: `${e.title}: bring ${price + owed} MKD in cash`,
-          text: `${e.title}, ${formatDateTime(e.startsAt, "en")}.\nYour price is now fixed: ${captain ? "you're the captain, you play free" : `${price} MKD`}.${owed ? `\nPlus ${owed} MKD from a missed term, so ${price + owed} MKD in total.` : ""}\nIf you cancel now or don't come, you still owe your part.\n${appUrl(`/app/events/${e.id}`)}`,
-        });
-      }
+      await tx.event.update({ where: { id: e.id }, data: { lockedAt: now } }); // marks "48h handled"; prices stay live
+      const rs = await tx.reservation.findMany({ where: { eventId: e.id, status: "CONFIRMED" } });
       await partnerListMail(tx, e.id, out, "locked");
       if (rs.length < e.minSpots && !e.minimumAlertSentAt) {
         await tx.event.update({ where: { id: e.id }, data: { minimumAlertSentAt: now } });
@@ -93,8 +83,8 @@ export async function runLifecycle(db: Db, now = new Date()) {
         ? { member: e.lockedPriceMember, nonMember: e.lockedPriceNonMember }
         : pricesFor(e, c.nonMembers, c.members);
     const where = [e.place, e.partner?.name ?? e.business?.name, e.partner?.address].filter(Boolean).join(", ");
-    const girls = new Map(e.reservations.map((r) => [r.userId, { email: r.user.email, isMember: r.isMember }]));
-    if (e.captain && !girls.has(e.captain.id)) girls.set(e.captain.id, { email: e.captain.email, isMember: true });
+    const girls = new Map<string, { email: string; isMember: boolean; rid: string | null }>(e.reservations.map((r) => [r.userId, { email: r.user.email, isMember: r.isMember, rid: r.id }]));
+    if (e.captain && !girls.has(e.captain.id)) girls.set(e.captain.id, { email: e.captain.email, isMember: true, rid: null });
     for (const [id, g] of girls) {
       const price =
         e.kind === "FUSION" || e.pricingMode === "ONLINE"
@@ -104,9 +94,11 @@ export async function runLifecycle(db: Db, now = new Date()) {
             : prices
               ? `${g.isMember ? prices.member : prices.nonMember} ден.${g.isMember ? " (членска цена)" : ""}, во готово кај партнерот`
               : "";
+      // Every girl (not the captain) is asked to confirm: one tap for "coming", one for "can't come".
+      const rsvp = g.rid && id !== e.captainId ? await rsvpLink(db, g.rid) : null;
       out.push({
         to: g.email,
-        subject: `Потсетник: ${e.title} · ${formatDateTime(e.startsAt, "mk")}`,
+        subject: `Потсетник: ${e.title} · ${formatDateTime(e.startsAt, "mk")}${rsvp ? " · Доаѓаш?" : ""}`,
         text: [
           `Здраво!`,
           ``,
@@ -118,6 +110,9 @@ export async function runLifecycle(db: Db, now = new Date()) {
           `Пријавени: ${people} ${people === 1 ? "девојка" : "девојки"}`,
           price ? `Твојата цена: ${price}` : "",
           ``,
+          ...(rsvp
+            ? [`Те молиме потврди дали доаѓаш (едно кликнување):`, rsvp, `Ако не можеш, кажи ни таму: местото оди на следната девојка од листата. Ништо не должиш.`, ``]
+            : []),
           `Ако нешто се смени, пиши во чатот на настанот:`,
           appUrl(`/app/events/${e.id}#notes`),
           ``,

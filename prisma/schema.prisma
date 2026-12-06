@@ -219,6 +219,8 @@ model Reservation {
   attended        Boolean?
   lateCancel      Boolean           @default(false)
   cancelledAt     DateTime?
+  rsvpToken       String?           @unique // secret link in the reminder: "I'm coming" / "I can't come"
+  confirmedAt     DateTime? // she said "I'm coming" from the reminder
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 

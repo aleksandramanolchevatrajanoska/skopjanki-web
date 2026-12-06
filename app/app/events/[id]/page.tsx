@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
 import { isMember, isMembersOnly, TRIAL_EVENTS } from "@/lib/membership";
 import { attempt, str } from "@/lib/act";
-import { agendaRow, fmtPrice, fmtRange, isFree, loadEventCards, posterUrl } from "@/lib/views";
+import { agendaRow, fmtPrice, fmtRange, isFree, loadEventCards, posterUrl, samePrice } from "@/lib/views";
 import { formatDateTime, isDateTba } from "@/lib/time";
 import { lockTime, AppError, trialEventsUsed } from "@/lib/services/common";
 import { reserve, cancelReservation, acceptOffer, changesLocked, requestLeave, decideLeave } from "@/lib/services/reservations";
@@ -394,17 +394,17 @@ export default async function EventPage({ params, searchParams }: Params) {
           )}
           {e.range && !(e.hidePrice && !mine && !user.isOwner) && (
             <div>
-              <p className="label">{e.lockedAt ? t.priceLocked : t.price}</p>
+              <p className="label">{e.lockedPriceMember != null ? t.priceLocked : t.price}</p>
               <p className="price">{isFree(e.range) ? t.freeEvent : myPrice![1] === 0 ? t.freeWord : <>{fmtRange(myPrice!)} <small className="meta">MKD</small></>}</p>
               <p className="meta">
-                {isFree(e.range) ? t.freeEventHint : `${t.nonMember}: ${fmtPrice(e.range.nonMember, t.freeWord)} · ${t.member}: ${fmtPrice(e.range.member, t.freeWord)}`}
+                {isFree(e.range) ? t.freeEventHint : samePrice(e.range) ? t.samePriceHint : `${t.nonMember}: ${fmtPrice(e.range.nonMember, t.freeWord)} · ${t.member}: ${fmtPrice(e.range.member, t.freeWord)}`}
               </p>
               <p className="meta">
                 {e.kind === "FUSION" ? "Stripe" : t.priceCash}
-                {!e.range.fixed && !e.lockedAt ? ` · ${t.priceRange}` : ""}
+                {!e.range.fixed ? ` · ${t.priceRange}` : ""}
               </p>
               {captainFreeNow && <p className="meta">♛ {t.captainPaysNothing}</p>}
-              {!member && !captainFreeNow && !isFree(e.range) ? (
+              {!member && !captainFreeNow && !isFree(e.range) && !samePrice(e.range) ? (
                 <p className="meta">♛ {t.asMemberYouPay} <strong>{fmtPrice(e.range.member, t.freeWord)}</strong> · <a href="/app/membership">{t.becomeMember}</a></p>
               ) : null}
               {e.kind !== "FUSION" && owed > 0 && (
@@ -620,11 +620,11 @@ export default async function EventPage({ params, searchParams }: Params) {
               <p className="label">{t.workshopBoxTitle}</p>
               <div className="row" style={{ gap: 28 }}>
                 <div><b>{money.collected} MKD</b><span className="meta">{t.workshopCollected} · {money.girls} {t.going}</span></div>
-                <div><b>{money.owed} MKD</b><span className="meta">{t.workshopOwed} ({money.pct}%)</span></div>
+                {money.pct > 0 && <div><b>{money.owed} MKD</b><span className="meta">{t.workshopOwed} ({money.pct}%)</span></div>}
               </div>
               {!money.final && <p className="meta">{t.workshopEstimate}</p>}
-              {money.paidAt && <p className="notice ok">{t.workshopPaid} · {formatDateTime(money.paidAt, locale)}</p>}
-              {user.isOwner && (
+              {money.pct > 0 && money.paidAt && <p className="notice ok">{t.workshopPaid} · {formatDateTime(money.paidAt, locale)}</p>}
+              {user.isOwner && money.pct > 0 && (
                 <form action={doCommissionPaid}>
                   <input type="hidden" name="eventId" value={e.id} />
                   <input type="hidden" name="paid" value={money.paidAt ? "0" : "1"} />
@@ -657,7 +657,7 @@ export default async function EventPage({ params, searchParams }: Params) {
               <ul className="desk-list">
                 {confirmed.map((p) => (
                   <li key={p.id}>
-                    <span>{p.user.name}{p.userId === e.captainId ? " ♛" : ""} <span className="meta">· {p.isMember ? t.member : t.nonMember}</span></span>
+                    <span>{p.user.name}{p.userId === e.captainId ? " ♛" : ""} <span className="meta">· {p.isMember ? t.member : t.nonMember}</span>{p.confirmedAt && <span className="meta" style={{ color: "var(--ok, #2e7d32)" }}> · {t.rsvpConfirmed}</span>}</span>
                     {p.userId !== e.captainId && (
                       <form action={doRemoveParticipant}>
                         <input type="hidden" name="eventId" value={e.id} />

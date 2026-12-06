@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { getT } from "@/lib/i18n";
 import { isMember } from "@/lib/membership";
 import { proposePlanWithPoster } from "@/lib/services/club";
-import { commissionPct, proposeWorkshop } from "@/lib/services/workshops";
+import { proposeWorkshop } from "@/lib/services/workshops";
 import { ShrinkingImageInput } from "@/components/Interactive";
 import { AppError } from "@/lib/services/common";
 import { EventFields, readEventForm } from "@/components/EventFields";
@@ -36,10 +36,7 @@ export default async function Propose({ searchParams }: { searchParams: Promise<
   const user = await requireApproved();
   const { t, locale } = await getT(user.locale);
   if (!isMember(user)) redirect("/app/membership");
-  const [partners, pct] = await Promise.all([
-    prisma.partner.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    commissionPct(prisma),
-  ]);
+  const partners = await prisma.partner.findMany({ where: { active: true }, orderBy: { name: "asc" } });
   const workshop = sp.what === "workshop";
   return (
     <div style={{ maxWidth: 680 }}>
@@ -55,7 +52,7 @@ export default async function Propose({ searchParams }: { searchParams: Promise<
           </label>
           <label className="optbox">
             <input type="radio" name="what" value="workshop" defaultChecked={workshop} />
-            <span><strong>{t.proposeWorkshopOpt}</strong><span className="meta" style={{ display: "block" }}>{t.proposeWorkshopOptHint.replace("{pct}", String(pct))}</span></span>
+            <span><strong>{t.proposeWorkshopOpt}</strong><span className="meta" style={{ display: "block" }}>{t.proposeWorkshopOptHint}</span></span>
           </label>
         </fieldset>
         <EventFields locale={locale} partners={partners} businesses={await businessOptions()} owner={false} />

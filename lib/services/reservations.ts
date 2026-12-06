@@ -13,7 +13,8 @@ const OFFER_HOURS = 12;
 const FUSION_REFUND_DAYS = 7;
 /** In the last 24 hours nothing changes by itself: no new sign-ups, and leaving needs approval. */
 export const CHANGE_LOCK_HOURS = 24;
-export const changesLocked = (e: { startsAt: Date }, now: Date) => now.getTime() >= e.startsAt.getTime() - CHANGE_LOCK_HOURS * HOUR;
+// Girls come and go freely until the start: leaving never needs approval any more.
+export const changesLocked = (_e: { startsAt: Date }, _now: Date) => false;
 
 export type ReserveResult = {
   reservationId: string;
@@ -106,10 +107,15 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
 }
 
 /**
- * A girl leaves in the last 24 hours (her request approved, or the organiser takes her off): she owes
- * her part to the club, and the girls who are left share the whole court. Returns what she owes.
+ * A girl leaves in the last 24 hours (her request approved, or the organiser takes her off).
+ * Kept for the callers; it always returns 0 now: nobody owes anything for leaving.
  */
+/** Leaving never creates a debt: Skopjanki pays the partner for seats left empty. */
+const NO_DEBTS = true;
+
 export async function chargeLateLeave(tx: Tx, event: Event, r: { userId: string; isMember: boolean }, now: Date) {
+  // Nobody owes anything for leaving any more: the club settles empty seats with the partner.
+  if (NO_DEBTS) return 0;
   if (event.kind === "FUSION" || event.pricingMode === "ONLINE" || event.captainId === r.userId) return 0;
   if (!changesLocked(event, now)) return 0;
   const { prices } = await lockPrices(tx, event, now);
@@ -198,14 +204,7 @@ export async function cancelReservation(db: Db, userId: string, eventId: string,
         if (now.getTime() <= event.startsAt.getTime() - FUSION_REFUND_DAYS * DAY) credit = r.paidAmount + r.creditUsed;
         else late = true;
       } else if (now >= lockTime(event)) {
-        late = true;
-        const { prices } = await lockPrices(tx, event, now);
-        debt = r.isMember ? prices.member : prices.nonMember;
-        await tx.debt.upsert({
-          where: { userId_eventId: { userId, eventId } },
-          create: { userId, eventId, amount: debt, reason: "LATE_CANCEL" },
-          update: { amount: debt, reason: "LATE_CANCEL", waivedAt: null, paidAt: null },
-        });
+        late = true; // only noted: she owes nothing and the price is not fixed
       }
     } else if (r.status === "PENDING_PAYMENT") {
       credit = r.creditUsed;
@@ -215,7 +214,6 @@ export async function cancelReservation(db: Db, userId: string, eventId: string,
       data: { status: "CANCELLED", cancelledAt: now, lateCancel: late, holdUntil: null, offeredUntil: null },
     });
     if (credit > 0) await tx.user.update({ where: { id: userId }, data: { creditBalance: { increment: credit } } });
-    // The court is paid in full on the day: the girls who are left share it. Her part is a debt to the club.
     if (late && event.kind !== "FUSION") await reshareLocked(tx, eventId);
     if (r.status !== "WAITLIST") await offerNext(tx, event, now, out);
     const who = await tx.user.findUniqueOrThrow({ where: { id: userId } });
@@ -432,8 +430,8 @@ export async function decideLeave(db: Db, actorId: string, reservationId: string
           : pricesFor(event, c.nonMembers, c.members);
       share = p ? (r.isMember ? p.member : p.nonMember) : null;
     }
-    const oweMk = share != null ? `\n\nМестото е резервирано за тебе и цената е поделена на сите. Ако не дојдеш, твојот дел (${share} ден.) останува да го платиш следниот пат.` : "";
-    const oweEn = share != null ? `\n\nThe place is kept for you and the price is shared by everyone. If you don't come, your part (${share} MKD) is still yours to pay next time.` : "";
+    const oweMk = `\n\nМестото е резервирано за тебе, те чекаме. Скопјанки го плаќа целиот термин кај партнерот, затоа ни значи кога доаѓате.`;
+    const oweEn = `\n\nYour place is kept for you, we're expecting you. Skopjanki pays the partner for the whole court, so it means a lot when you come.`;
     out.push({
       to: r.user.email,
       subject: mk ? `${approve ? "Откажувањето е одобрено" : "Откажувањето не е одобрено"}: ${event.title}` : `${approve ? "You're off the list" : "Leave not approved"}: ${event.title}`,
@@ -471,4 +469,30 @@ async function tellOrganiser(tx: Tx, event: Event, user: { name: string; email: 
         text: `Здраво капитенке!\n\n${what}: ${user.name}${isMember(user, now) ? " (членка ♛)" : ""}\n${event.title}, ${formatDateTime(event.startsAt, "mk")}\n\nДоаѓаат: ${going} / ${event.maxSpots}${waiting ? ` · на листа на чекање: ${waiting}` : ""}\n${appUrl(`/app/events/${event.id}`)}\n\nСкопјанки`,
       });
   }
+}
+
+/** The secret link in the reminder: one per seat, made when the reminder goes out. */
+export async function rsvpLink(db: Db | Tx, reservationId: string) {
+  const { randomBytes } = await import("node:crypto");
+  const r = await db.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: { rsvpToken: true } });
+  const token = r.rsvpToken ?? randomBytes(18).toString("base64url");
+  if (!r.rsvpToken) await db.reservation.update({ where: { id: reservationId }, data: { rsvpToken: token } });
+  return appUrl(`/potvrdi/${token}`);
+}
+
+/**
+ * Her answer from the reminder link. "Coming" is noted for the organiser and the captain;
+ * "can't come" frees her seat (no approval, nothing owed) and the next girl on the list gets it.
+ */
+export async function answerRsvp(db: Db, token: string, coming: boolean, now = new Date()) {
+  const r = await db.reservation.findUnique({ where: { rsvpToken: token }, include: { event: true } });
+  if (!r) throw new AppError("NOT_RESERVED");
+  if (r.status !== "CONFIRMED") return { coming: false, already: true };
+  if (r.event.startsAt <= now) throw new AppError("EVENT_STARTED");
+  if (coming) {
+    await db.reservation.update({ where: { id: r.id }, data: { confirmedAt: now } });
+    return { coming: true, already: false };
+  }
+  await cancelReservation(db, r.userId, r.eventId, now);
+  return { coming: false, already: false };
 }

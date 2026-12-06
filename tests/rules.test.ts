@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db, girl, hours, reset, T0, weekly } from "./helpers";
-import { reserve, cancelReservation, acceptOffer, confirmPayment, expireStale, releaseEarlyWaitlists, requestLeave, decideLeave } from "@/lib/services/reservations";
+import { reserve, cancelReservation, acceptOffer, confirmPayment, expireStale, releaseEarlyWaitlists } from "@/lib/services/reservations";
 import { proposePlan, decidePlan, cancelEvent, createEvent } from "@/lib/services/events";
 import { applyCaptain, decideCaptain } from "@/lib/services/captains";
-import { saveAttendance, openDebts, markDebtPaid } from "@/lib/services/attendance";
+import { saveAttendance, openDebts } from "@/lib/services/attendance";
 import { requestJoin, decideUser } from "@/lib/services/users";
 import { runLifecycle } from "@/lib/services/lifecycle";
 import { DAY } from "@/lib/time";
@@ -87,49 +87,27 @@ describe("weekly cash rules", () => {
     return { owner, e, captain, members, non };
   }
 
-  it("price locks 48h before: 310 non-member / 250 member, captain free", async () => {
+  it("48h before nothing is fixed and nobody is told they owe: the court is split equally, captain free", async () => {
     const { e } = await tenGirls();
     await runLifecycle(db, new Date(e.startsAt.getTime() - 47 * 3600_000));
-    const locked = await db.event.findUniqueOrThrow({ where: { id: e.id } });
-    expect([locked.lockedPriceNonMember, locked.lockedPriceMember]).toEqual([310, 250]);
-    const mails = await db.emailLog.findMany({ where: { subject: { contains: "bring" } } });
-    expect(mails).toHaveLength(10);
+    const ev = await db.event.findUniqueOrThrow({ where: { id: e.id } });
+    expect([ev.lockedPriceNonMember, ev.lockedPriceMember]).toEqual([null, null]);
+    expect(await db.emailLog.count({ where: { subject: { contains: "bring" } } })).toBe(0);
+    const { loadEventCards } = await import("@/lib/views");
+    const [card] = await loadEventCards({ id: e.id }, null);
+    expect(card.range!.member[1]).toBe(270); // 2400 / 9 paying
+    expect(card.range!.nonMember[1]).toBe(270);
   });
 
-  it("after the lock the price goes down when more girls join, and up when one leaves late (she owes the club)", async () => {
-    const { lockPrices } = await import("@/lib/services/common");
+  it("the price drops as girls join and goes back up if one leaves; she owes nothing", async () => {
     const { loadEventCards } = await import("@/lib/views");
     const { e, non } = await tenGirls();
-    await runLifecycle(db, new Date(e.startsAt.getTime() - 47 * 3600_000)); // 310 / 250 for 9 paying
     const extra = await girl({ member: true });
     await reserve(db, extra.id, e.id, new Date(e.startsAt.getTime() - 40 * 3600_000));
-    const [card] = await loadEventCards({ id: e.id }, extra.id);
-    expect(card.range!.member[0]).toBeLessThan(250);
-    const lower = await db.$transaction(async (tx) => (await lockPrices(tx, await tx.event.findUniqueOrThrow({ where: { id: e.id } }), new Date())).prices);
-    expect(lower.member).toBe(card.range!.member[0]);
-    await cancelReservation(db, non[0].id, e.id, new Date(e.startsAt.getTime() - 30 * 3600_000));
-    const after = await db.event.findUniqueOrThrow({ where: { id: e.id } });
-    expect(after.lockedPriceMember).toBeGreaterThan(lower.member);
-    expect(await db.debt.count({ where: { userId: non[0].id, reason: "LATE_CANCEL" } })).toBe(1);
-  });
-
-  it("a girl who becomes a member after the lock: the locked split is shared again", async () => {
-    const { setMembership } = await import("@/lib/services/users");
-    const { e, non } = await tenGirls();
-    const t = new Date(e.startsAt.getTime() - 47 * 3600_000);
-    await runLifecycle(db, t);
-    const locked = await db.event.findUniqueOrThrow({ where: { id: e.id } });
-    await setMembership(db, non[0].id, new Date(e.startsAt.getTime() + 30 * DAY), t);
-    const r = await db.reservation.findUniqueOrThrow({ where: { eventId_userId: { eventId: e.id, userId: non[0].id } } });
-    expect(r.isMember).toBe(true);
-    const { payingCounts } = await import("@/lib/services/common");
-    const { pricesFor } = await import("@/lib/pricing");
-    const after = await db.event.findUniqueOrThrow({ where: { id: e.id } });
-    const c = payingCounts(after, await db.reservation.findMany({ where: { eventId: e.id, status: "CONFIRMED" } }));
-    const p = pricesFor(after, c.nonMembers, c.members)!;
-    expect(after.lockedPriceMember).toBe(p.member);
-    expect(after.lockedPriceNonMember).toBe(p.nonMember);
-    expect(p.nonMember).toBeGreaterThanOrEqual(locked.lockedPriceNonMember!);
+    expect((await loadEventCards({ id: e.id }, null))[0].range!.member[1]).toBe(240); // 2400 / 10
+    await cancelReservation(db, non[0].id, e.id, new Date(e.startsAt.getTime() - 2 * 3600_000));
+    expect((await loadEventCards({ id: e.id }, null))[0].range!.member[1]).toBe(270);
+    expect(await db.debt.count()).toBe(0);
   });
 
   it("the regular check also moves girls who became members to the member price", async () => {
@@ -140,14 +118,11 @@ describe("weekly cash rules", () => {
     expect((await db.reservation.findUniqueOrThrow({ where: { eventId_userId: { eventId: e.id, userId: non[1].id } } })).isMember).toBe(true);
   });
 
-  it("cancel 48h+ before: nothing owed. Later: she owes her part to the club", async () => {
-    const { e, members, non } = await tenGirls();
-    const early = await cancelReservation(db, non[0].id, e.id, new Date(e.startsAt.getTime() - 49 * 3600_000));
-    expect(early).toEqual({ late: false, debt: 0, credit: 0 });
-    const late = await cancelReservation(db, members[0].id, e.id, new Date(e.startsAt.getTime() - 30 * 3600_000));
-    expect(late.late).toBe(true);
-    expect(late.debt).toBeGreaterThan(0);
-    expect((await openDebts(db, members[0].id))).toHaveLength(1);
+  it("cancelling, even an hour before, needs no approval and costs nothing", async () => {
+    const { e, members } = await tenGirls();
+    const late = await cancelReservation(db, members[0].id, e.id, new Date(e.startsAt.getTime() - 3600_000));
+    expect(late.debt).toBe(0);
+    expect(await openDebts(db, members[0].id)).toHaveLength(0);
   });
 
   it("late canceller is let off if a girl takes her seat", async () => {
@@ -158,18 +133,11 @@ describe("weekly cash rules", () => {
     expect(await openDebts(db, members[0].id)).toHaveLength(0);
   });
 
-  it("no-show: the girls who came share her part (350/280), she owes 250 to the club", async () => {
+  it("no-show: she owes nothing and the girls who came pay the same as before", async () => {
     const { e, captain, members, non } = await tenGirls();
     const came = [captain, ...members.slice(1), ...non].map((g) => g.id);
     const prices = await saveAttendance(db, captain.id, e.id, came, e.startsAt);
-    expect(prices).toEqual({ nonMember: 350, member: 280 });
-    const debts = await openDebts(db, members[0].id);
-    expect(debts.map((d) => [d.amount, d.reason])).toEqual([[250, "NO_SHOW"]]);
-    // next term: that term's captain collects it
-    const e2 = await weekly((await db.user.findFirstOrThrow({ where: { isOwner: true } })).id, { startsAt: new Date(T0.getTime() + 12 * DAY) });
-    await db.event.update({ where: { id: e2.id }, data: { captainId: captain.id } });
-    await reserve(db, members[0].id, e2.id, T0);
-    await markDebtPaid(db, captain.id, debts[0].id);
+    expect(prices).toEqual({ nonMember: 270, member: 270 });
     expect(await openDebts(db, members[0].id)).toHaveLength(0);
   });
 
@@ -295,63 +263,25 @@ describe("partner applications", () => {
 });
 
 describe("last 24 hours", () => {
-  it("sign-ups stay open; leaving needs approval, and then she owes her part", async () => {
+  it("girls join and leave freely until the start: no approval, nothing owed", async () => {
     const owner = await girl({ owner: true });
     const e = await weekly(owner.id, { minSpots: 1, maxSpots: 4 });
     const [a, b] = [await girl(), await girl()];
     await reserve(db, a.id, e.id, T0);
-    const in20h = new Date(e.startsAt.getTime() - 20 * 3600_000);
-    expect((await reserve(db, b.id, e.id, in20h)).status).toBe("CONFIRMED");
-    expect(await code(cancelReservation(db, b.id, e.id, in20h))).toBe("LEAVE_NEEDS_APPROVAL");
-    expect(await code(cancelReservation(db, a.id, e.id, in20h))).toBe("LEAVE_NEEDS_APPROVAL");
-    await requestLeave(db, a.id, e.id, "болна сум", in20h);
-    const r = await db.reservation.findFirstOrThrow({ where: { userId: a.id, eventId: e.id } });
-    expect(await code(decideLeave(db, b.id, r.id, true, in20h))).toBe("FORBIDDEN"); // only organiser or captain
-    await decideLeave(db, owner.id, r.id, true, in20h);
-    expect((await db.reservation.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("CANCELLED");
-    expect(await db.debt.count({ where: { userId: a.id, reason: "LATE_CANCEL" } })).toBe(1);
+    const in2h = new Date(e.startsAt.getTime() - 2 * 3600_000);
+    expect((await reserve(db, b.id, e.id, in2h)).status).toBe("CONFIRMED");
+    expect(await code(cancelReservation(db, a.id, e.id, in2h))).toBe("OK");
+    expect(await db.debt.count()).toBe(0);
   });
 
-  it("approved leave or the organiser taking a girl off: the locked split is shared again", async () => {
+  it("the organiser taking a girl off at the last moment: nothing owed", async () => {
     const { removeParticipant } = await import("@/lib/services/eventdesk");
     const owner = await girl({ owner: true });
     const e = await weekly(owner.id, { minSpots: 1, maxSpots: 10 });
-    const gs = [await girl(), await girl(), await girl(), await girl()];
-    for (const g of gs) await reserve(db, g.id, e.id, T0);
-    await runLifecycle(db, new Date(e.startsAt.getTime() - 47 * 3600_000));
-    const p4 = (await db.event.findUniqueOrThrow({ where: { id: e.id } })).lockedPriceNonMember!;
-    const in20h = new Date(e.startsAt.getTime() - 20 * 3600_000);
-    await requestLeave(db, gs[0].id, e.id, "", in20h);
-    const r = await db.reservation.findFirstOrThrow({ where: { userId: gs[0].id, eventId: e.id } });
-    await decideLeave(db, owner.id, r.id, true, in20h);
-    const p3 = (await db.event.findUniqueOrThrow({ where: { id: e.id } })).lockedPriceNonMember!;
-    expect(p3).toBeGreaterThan(p4);
-    await removeParticipant(db, owner.id, e.id, gs[1].id, in20h);
-    const p2 = (await db.event.findUniqueOrThrow({ where: { id: e.id } })).lockedPriceNonMember!;
-    expect(p2).toBeGreaterThan(p3);
-    const owed = await db.debt.findMany({ where: { eventId: e.id }, orderBy: { amount: "asc" } });
-    expect(owed.map((d) => d.userId).sort()).toEqual([gs[0].id, gs[1].id].sort());
-    expect(owed.map((d) => d.amount)).toEqual([p4, p3]); // each owes her part at the moment she left
-    // Taken off earlier than 24 hours before: nothing owed.
-    const e2 = await weekly(owner.id, { minSpots: 1, maxSpots: 10 });
-    await reserve(db, gs[2].id, e2.id, T0);
-    await removeParticipant(db, owner.id, e2.id, gs[2].id, T0);
-    expect(await db.debt.count({ where: { eventId: e2.id } })).toBe(0);
-  });
-
-  it("declined: her email says her part stays hers if she does not come", async () => {
-    const owner = await girl({ owner: true });
-    const e = await weekly(owner.id, { minSpots: 1, maxSpots: 4 });
-    const a = await girl();
-    await reserve(db, a.id, e.id, T0);
-    const in20h = new Date(e.startsAt.getTime() - 20 * 3600_000);
-    await runLifecycle(db, new Date(e.startsAt.getTime() - 47 * 3600_000)); // price locked
-    await requestLeave(db, a.id, e.id, "", in20h);
-    const r = await db.reservation.findFirstOrThrow({ where: { userId: a.id, eventId: e.id } });
-    await decideLeave(db, owner.id, r.id, false, in20h);
-    const ev = await db.event.findUniqueOrThrow({ where: { id: e.id } });
-    const mail = await db.emailLog.findFirstOrThrow({ where: { to: a.email, OR: [{ subject: { startsWith: "Leave not approved" } }, { subject: { startsWith: "Откажувањето не е одобрено" } }] } });
-    expect(mail.body).toMatch(new RegExp(`\\(${ev.lockedPriceNonMember} (MKD|ден\\.)\\)`));
+    const g = await girl();
+    await reserve(db, g.id, e.id, T0);
+    await removeParticipant(db, owner.id, e.id, g.id, new Date(e.startsAt.getTime() - 3600_000));
+    expect(await db.debt.count()).toBe(0);
   });
 });
 
@@ -369,5 +299,25 @@ describe("captain is told", () => {
     const toCap = (await db.emailLog.findMany()).filter((m) => m.to.includes(cap.email));
     expect(toCap.length).toBe(2);
     expect(toCap.every((m) => m.subject.includes(a.name))).toBe(true);
+  });
+});
+
+describe("reminder asks: are you coming?", () => {
+  it("12h before each girl gets a link; 'coming' is noted, 'can't come' frees the seat for the next girl", async () => {
+    const { answerRsvp } = await import("@/lib/services/reservations");
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id, { minSpots: 1, maxSpots: 2 });
+    const [a, b, c] = [await girl(), await girl(), await girl()];
+    for (const g of [a, b, c]) await reserve(db, g.id, e.id, T0);
+    await runLifecycle(db, new Date(e.startsAt.getTime() - 11 * 3600_000));
+    const mail = await db.emailLog.findFirstOrThrow({ where: { to: { contains: a.email }, subject: { startsWith: "Потсетник" } } });
+    const token = /\/potvrdi\/([\w-]+)/.exec(mail.body)![1];
+    await answerRsvp(db, token, true, new Date(e.startsAt.getTime() - 10 * 3600_000));
+    expect((await db.reservation.findFirstOrThrow({ where: { userId: a.id, eventId: e.id } })).confirmedAt).not.toBeNull();
+    const rb = await db.reservation.findFirstOrThrow({ where: { userId: b.id, eventId: e.id } });
+    await answerRsvp(db, rb.rsvpToken!, false, new Date(e.startsAt.getTime() - 9 * 3600_000));
+    expect((await db.reservation.findUniqueOrThrow({ where: { id: rb.id } })).status).toBe("CANCELLED");
+    expect((await db.reservation.findFirstOrThrow({ where: { userId: c.id, eventId: e.id } })).status).toBe("OFFERED");
+    expect(await db.debt.count()).toBe(0);
   });
 });

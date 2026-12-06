@@ -128,7 +128,7 @@ export default async function AdminEvent({ params, searchParams }: { params: Pro
               {e.reservations.filter((r) => r.status !== "WAITLIST").map((r) => (
                 <tr key={r.id}>
                   <td>{r.user.name}{r.userId === e.captainId ? " ♛" : ""}<div className="meta">{r.user.phone ?? r.user.email}</div></td>
-                  <td>{r.status.toLowerCase().replace("_", " ")}</td>
+                  <td>{r.status.toLowerCase().replace("_", " ")}{r.confirmedAt ? " · ✓ потврди" : ""}</td>
                   <td>{r.isMember ? "member" : "non-member"}</td>
                   <td>{r.paidAmount ? `${r.paidAmount} MKD paid` : ""}{r.attended === false ? "did not come" : ""}</td>
                 </tr>

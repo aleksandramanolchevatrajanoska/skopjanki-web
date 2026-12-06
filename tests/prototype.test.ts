@@ -538,15 +538,14 @@ describe("workshops led by members", () => {
     pricingMode: "PER_PERSON" as const, priceNonMember: 1000, memberDiscountPct: 20, ...over,
   });
 
-  it("needs a price per girl, and the host owes the club its share of what came in", async () => {
-    const { proposeWorkshop, workshopCommission, setCommissionPct } = await import("@/lib/services/workshops");
+  it("needs a price per girl; a member's own workshop gives Skopjanki nothing unless the organiser sets a share", async () => {
+    const { proposeWorkshop, workshopCommission, setWorkshopShare } = await import("@/lib/services/workshops");
     const { saveAttendance } = await import("@/lib/services/attendance");
     await girl({ owner: true });
     const host = await girl({ member: true });
     expect(await code(proposeWorkshop(db, host.id, input({ pricingMode: "SPLIT", totalCost: 3000, priceNonMember: null }), png, T0))).toBe("WORKSHOP_PRICE");
-    await setCommissionPct(db, 15);
     const ev = await proposeWorkshop(db, host.id, input(), png, T0);
-    expect(ev).toMatchObject({ workshop: true, commissionPct: 15, captainId: host.id, status: "PENDING" });
+    expect(ev).toMatchObject({ workshop: true, commissionPct: 0, captainId: host.id, status: "PENDING" });
     await db.event.update({ where: { id: ev.id }, data: { status: "APPROVED" } });
     const a = await girl({ member: true });
     const b = await girl();
@@ -554,8 +553,10 @@ describe("workshops led by members", () => {
       { eventId: ev.id, userId: a.id, status: "CONFIRMED", isMember: true },
       { eventId: ev.id, userId: b.id, status: "CONFIRMED", isMember: false },
     ] });
-    const before = await workshopCommission(db, ev.id);
-    expect(before).toMatchObject({ girls: 2, collected: 1800, owed: 270, final: false });
+    expect(await workshopCommission(db, ev.id)).toMatchObject({ girls: 2, collected: 1800, owed: 0, final: false });
+    // Skopjanki helped organise this one: the organiser sets 15%.
+    await setWorkshopShare(db, ev.id, 15);
+    expect(await workshopCommission(db, ev.id)).toMatchObject({ owed: 270 });
     await saveAttendance(db, host.id, ev.id, [a.id], new Date(ev.startsAt.getTime() + 3600_000));
     expect(await workshopCommission(db, ev.id)).toMatchObject({ girls: 1, collected: 800, owed: 120, final: true });
   });

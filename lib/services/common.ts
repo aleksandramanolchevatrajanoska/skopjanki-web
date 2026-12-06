@@ -96,7 +96,7 @@ export async function lockPrices(tx: Tx, event: Event, now: Date): Promise<{ eve
   const c = payingCounts(event, rs);
   const prices =
     pricesFor(event, c.nonMembers, c.members) ??
-    (event.totalCost != null ? splitPrices(event.totalCost, 1, 0, event.memberDiscountPct) : null) ?? { member: 0, nonMember: 0 };
+    (event.totalCost != null ? splitPrices(event.totalCost, 1, 0, 0) : null) ?? { member: 0, nonMember: 0 };
   const updated = await tx.event.update({
     where: { id: event.id },
     data: { lockedAt: now, lockedPriceMember: prices.member, lockedPriceNonMember: prices.nonMember },
@@ -135,7 +135,11 @@ export async function reshareLocked(db: Tx | Db, eventId: string) {
   const rs = await db.reservation.findMany({ where: { eventId, status: "CONFIRMED" } });
   const c = payingCounts(e, rs);
   const p = c.members + c.nonMembers > 0 ? pricesFor(e, c.nonMembers, c.members) : null;
-  if (p) await db.event.update({ where: { id: eventId }, data: { lockedPriceMember: p.member, lockedPriceNonMember: p.nonMember } });
+  // It only ever goes down: when a girl leaves, the club pays the partner for her seat, not the others.
+  if (p && e.lockedPriceMember != null && e.lockedPriceNonMember != null) {
+    const lower = lockedLower({ member: e.lockedPriceMember, nonMember: e.lockedPriceNonMember }, p);
+    await db.event.update({ where: { id: eventId }, data: { lockedPriceMember: lower.member, lockedPriceNonMember: lower.nonMember } });
+  }
 }
 
 export type ReservationWithUser = Reservation & { user: User };

@@ -21,7 +21,7 @@ export async function partnerListMail(tx: Tx, eventId: string, out: Outbox, why:
     return `${i + 1}. ${r.user.name}${r.isMember ? " (member)" : ""} – ${price}`;
   });
   const head =
-    why === "new" ? "New Skopjanki term" : why === "locked" ? "Final list (prices are now fixed)" : "Updated list";
+    why === "new" ? "New Skopjanki term" : why === "locked" ? "List 48 hours before" : "Updated list";
   out.push({
     to: e.partner.email,
     subject: `${head}: ${e.title}, ${formatDateTime(e.startsAt, "en")}`,

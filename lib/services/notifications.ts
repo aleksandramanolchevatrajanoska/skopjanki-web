@@ -1,4 +1,4 @@
-import { pricesFor } from "../pricing";
+import { hasCaptainSeat, pricesFor } from "../pricing";
 import { formatDateTime } from "../time";
 import { payingCounts, type Outbox, type Tx } from "./common";
 
@@ -16,7 +16,7 @@ export async function partnerListMail(tx: Tx, eventId: string, out: Outbox, why:
       ? { member: e.lockedPriceMember, nonMember: e.lockedPriceNonMember }
       : pricesFor(e, c.nonMembers, c.members);
   const lines = e.reservations.map((r, i) => {
-    const captain = r.userId === e.captainId;
+    const captain = r.userId === e.captainId && hasCaptainSeat(e);
     const price = captain ? "captain, free" : prices ? `${r.isMember ? prices.member : prices.nonMember} MKD` : "";
     return `${i + 1}. ${r.user.name}${r.isMember ? " (member)" : ""} – ${price}`;
   });

@@ -172,6 +172,7 @@ model Event {
   memberDiscountPct Int         @default(20)
   memberEarlyHours  Int         @default(48)
   hidePrice         Boolean     @default(false) // price not shown publicly; she sees it when she pays
+  captainPays       Boolean     @default(false) // this once the captain pays her share like everyone else
   lockHours         Int         @default(48) // price locks & late-cancel window
   publishedAt       DateTime?
   lockedAt          DateTime?

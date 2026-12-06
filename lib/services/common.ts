@@ -49,7 +49,7 @@ export function lockTime(e: Pick<Event, "startsAt" | "lockHours">) {
 }
 
 /** Paying = confirmed girls except the captain (she plays free). */
-export function payingCounts(e: Pick<Event, "captainId" | "kind">, rs: Pick<Reservation, "userId" | "isMember" | "status" | "attended">[], onlyAttended = false) {
+export function payingCounts(e: Pick<Event, "captainId" | "kind"> & { captainPays?: boolean }, rs: Pick<Reservation, "userId" | "isMember" | "status" | "attended">[], onlyAttended = false) {
   let members = 0;
   let nonMembers = 0;
   for (const r of rs) {

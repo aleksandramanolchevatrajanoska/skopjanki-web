@@ -22,8 +22,8 @@ export function splitPrices(totalCost: number, nonMembers: number, members: numb
 type PricedEvent = Pick<Event, "kind" | "pricingMode" | "totalCost" | "priceNonMember" | "priceMember" | "memberDiscountPct" | "minSpots" | "maxSpots">;
 
 /** Weekly / special / member plans have a captain who plays free and takes one of the spots. */
-export function hasCaptainSeat(e: Pick<Event, "kind">) {
-  return e.kind !== "FUSION";
+export function hasCaptainSeat(e: Pick<Event, "kind"> & { captainPays?: boolean }) {
+  return e.kind !== "FUSION" && !e.captainPays;
 }
 
 /** Prices for a given number of paying girls (captain excluded). */
@@ -51,7 +51,7 @@ export type PriceRange = { nonMember: [number, number]; member: [number, number]
  * Range shown while sign-up is open: the high end is the price if the group stays as it is now
  * (or at the minimum), the low end is the price if the term fills up, keeping the current member ratio.
  */
-export function priceRange(e: PricedEvent & { captainId?: string | null }, payingNonMembers: number, payingMembers: number): PriceRange | null {
+export function priceRange(e: PricedEvent & { captainId?: string | null; captainPays?: boolean }, payingNonMembers: number, payingMembers: number): PriceRange | null {
   if (e.pricingMode !== "SPLIT") {
     const p = pricesFor(e, 0, 0);
     return p && { nonMember: [p.nonMember, p.nonMember], member: [p.member, p.member], fixed: true };

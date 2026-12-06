@@ -29,7 +29,7 @@ export async function saveAttendance(db: Db, actorId: string, eventId: string, a
       const attended = r.userId === e.captainId ? true : came.has(r.userId);
       await tx.reservation.update({ where: { id: r.id }, data: { attended } });
       r.attended = attended;
-      if (r.userId === e.captainId) continue;
+      if (r.userId === e.captainId) continue; // she always counts as came
       // Nobody owes for not coming: the club settles empty seats with the partner.
       if (attended) await tx.debt.deleteMany({ where: { userId: r.userId, eventId, reason: "NO_SHOW", paidAt: null } });
     }

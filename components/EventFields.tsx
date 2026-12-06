@@ -82,6 +82,12 @@ export function EventFields({ locale, partners, businesses = [], e, owner }: { l
             <input type="checkbox" name="noEarly" defaultChecked={e ? e.memberEarlyHours === 0 : false} /> {t.noEarlyLabel}
           </label>
         )}
+        {owner && (
+          <label className="row check" style={{ fontWeight: 400, alignSelf: "end" }}>
+            <input type="hidden" name="captainPaysField" value="1" />
+            <input type="checkbox" name="captainPays" defaultChecked={Boolean(e?.captainPays)} /> {t.captainPaysLabel}
+          </label>
+        )}
 
         <div><label htmlFor="durationMin">{t.durationLabel}</label><input id="durationMin" name="durationMin" type="number" min={15} step={15} defaultValue={e?.durationMin ?? ""} placeholder={e?.kind === "FUSION" ? "180" : "90"} /></div>
       </div>
@@ -159,6 +165,7 @@ export function readEventForm(form: FormData): EventInput {
     durationMin: int(form.get("durationMin")),
     membersOnly: form.get("membersOnly") === "on",
     noMemberEarly: form.has("earlyField") ? form.get("noEarly") === "on" : undefined,
+    captainPays: form.has("captainPaysField") ? form.get("captainPays") === "on" : undefined,
     hidePrice: form.has("hidePriceField") ? form.get("hidePrice") === "on" : undefined,
     pricingMode: (str(form.get("pricingMode")) || "SPLIT") as PricingMode,
     ...(form.has("price")

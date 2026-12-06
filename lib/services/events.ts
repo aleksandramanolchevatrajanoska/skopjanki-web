@@ -46,6 +46,7 @@ export type EventInput = {
   membersOnly?: boolean;
   /** true: no members' first 48 hours, everyone joins straight away; undefined: leave as it is. */
   noMemberEarly?: boolean;
+  captainPays?: boolean;
   /** true: the price is not shown publicly (she sees it at checkout); undefined: leave as it is. */
   hidePrice?: boolean;
   pricingMode: PricingMode;
@@ -114,6 +115,7 @@ function data(i: EventInput) {
     durationMin: i.durationMin && i.durationMin > 0 ? Math.min(i.durationMin, 24 * 60) : null,
     membersOnly: Boolean(i.membersOnly),
     ...(i.noMemberEarly === undefined ? {} : { memberEarlyHours: i.noMemberEarly ? 0 : 48 }),
+    ...(i.captainPays === undefined ? {} : { captainPays: i.captainPays }),
     ...(i.hidePrice === undefined ? {} : { hidePrice: i.hidePrice }),
     maxSpots: i.maxSpots,
     pricingMode: i.pricingMode,

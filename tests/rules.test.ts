@@ -321,3 +321,18 @@ describe("reminder asks: are you coming?", () => {
     expect(await db.debt.count()).toBe(0);
   });
 });
+
+describe("captain pays on one event", () => {
+  it("ticked: the total is split among all 7, the captain included; other events unchanged", async () => {
+    const { loadEventCards } = await import("@/lib/views");
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id, { minSpots: 1, maxSpots: 7 });
+    const cap = await girl({ member: true });
+    await db.event.update({ where: { id: e.id }, data: { captainId: cap.id, totalCost: 2100 } });
+    await reserve(db, cap.id, e.id, T0);
+    for (let i = 0; i < 6; i++) await reserve(db, (await girl()).id, e.id, T0);
+    expect((await loadEventCards({ id: e.id }, null))[0].range!.member[1]).toBe(350); // 2100 / 6, captain free
+    await db.event.update({ where: { id: e.id }, data: { captainPays: true } });
+    expect((await loadEventCards({ id: e.id }, null))[0].range!.member[1]).toBe(300); // 2100 / 7
+  });
+});

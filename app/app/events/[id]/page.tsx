@@ -280,13 +280,13 @@ export default async function EventPage({ params, searchParams }: Params) {
       : [],
   ]);
   if (canManage && e.kind !== "FUSION" && e.attendanceClosedAt) {
-    const came = confirmed.filter((c) => c.attended && c.userId !== e.captainId);
+    const came = confirmed.filter((c) => c.attended && (c.userId !== e.captainId || e.captainPays));
     const g = guests.filter((x) => x.attended);
     finalPrices = pricesFor(e, came.filter((c) => !c.isMember).length + g.filter((x) => !x.isMember).length, came.filter((c) => c.isMember).length + g.filter((x) => x.isMember).length);
   }
   const owed = myDebts.reduce((s, d) => s + d.amount, 0);
   // The captain of a term plays free.
-  const captainFreeNow = isCaptain && e.kind !== "FUSION";
+  const captainFreeNow = isCaptain && e.kind !== "FUSION" && !e.captainPays;
   const myPrice: [number, number] | null = e.range ? (captainFreeNow ? [0, 0] : mine?.isMember ?? member ? e.range.member : e.range.nonMember) : null;
   // The place typed on the event wins; the partner's address is only the fallback.
   const ownPlace = e.place?.trim() || null;

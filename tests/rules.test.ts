@@ -119,7 +119,7 @@ describe("weekly cash rules", () => {
     const t = new Date(e.startsAt.getTime() - 47 * 3600_000);
     await runLifecycle(db, t);
     const locked = await db.event.findUniqueOrThrow({ where: { id: e.id } });
-    await setMembership(db, non[0].id, new Date(e.startsAt.getTime() + 30 * DAY));
+    await setMembership(db, non[0].id, new Date(e.startsAt.getTime() + 30 * DAY), t);
     const r = await db.reservation.findUniqueOrThrow({ where: { eventId_userId: { eventId: e.id, userId: non[0].id } } });
     expect(r.isMember).toBe(true);
     const { payingCounts } = await import("@/lib/services/common");
@@ -352,5 +352,22 @@ describe("last 24 hours", () => {
     const ev = await db.event.findUniqueOrThrow({ where: { id: e.id } });
     const mail = await db.emailLog.findFirstOrThrow({ where: { to: a.email, OR: [{ subject: { startsWith: "Leave not approved" } }, { subject: { startsWith: "Откажувањето не е одобрено" } }] } });
     expect(mail.body).toMatch(new RegExp(`\\(${ev.lockedPriceNonMember} (MKD|ден\\.)\\)`));
+  });
+});
+
+describe("captain is told", () => {
+  it("gets an email when a girl signs up or cancels, but not about herself", async () => {
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id);
+    const cap = await girl({ member: true });
+    await db.event.update({ where: { id: e.id }, data: { captainId: cap.id } });
+    const a = await girl();
+    await db.emailLog.deleteMany();
+    await reserve(db, cap.id, e.id, T0);
+    await reserve(db, a.id, e.id, T0);
+    await cancelReservation(db, a.id, e.id, hours(1));
+    const toCap = (await db.emailLog.findMany()).filter((m) => m.to.includes(cap.email));
+    expect(toCap.length).toBe(2);
+    expect(toCap.every((m) => m.subject.includes(a.name))).toBe(true);
   });
 });

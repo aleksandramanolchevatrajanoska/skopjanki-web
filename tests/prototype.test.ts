@@ -135,12 +135,12 @@ describe("join as captain", () => {
     const owner = await girl({ owner: true });
     const e = await weekly(owner.id);
     const m = await girl({ member: true });
-    await reserve(db, m.id, e.id);
-    await applyCaptain(db, m.id, e.id);
+    await reserve(db, m.id, e.id, T0);
+    await applyCaptain(db, m.id, e.id, T0);
     expect((await db.reservation.findFirstOrThrow({ where: { userId: m.id } })).status).toBe("CONFIRMED");
     expect((await db.captainApplication.findFirstOrThrow({ where: { userId: m.id } })).status).toBe("PENDING");
     const free = await girl();
-    expect(await code(applyCaptain(db, free.id, e.id))).toBe("MEMBERS_ONLY");
+    expect(await code(applyCaptain(db, free.id, e.id, T0))).toBe("MEMBERS_ONLY");
   });
 });
 

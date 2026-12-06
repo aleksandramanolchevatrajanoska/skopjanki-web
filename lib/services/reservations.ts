@@ -461,4 +461,14 @@ async function tellOrganiser(tx: Tx, event: Event, user: { name: string; email: 
     subject: `${what}: ${user.name} · ${event.title}`,
     text: `${what}: ${user.name}${isMember(user, now) ? " (членка ♛)" : ""}, ${user.email}\n${event.title}, ${formatDateTime(event.startsAt, "mk")}\n\nДоаѓаат: ${going} / ${event.maxSpots}${waiting ? ` · на листа на чекање: ${waiting}` : ""}\n${appUrl(`/admin/events/${event.id}`)}`,
   });
+  // The captain hears it too (not about herself), with a link to the event page she can open.
+  if (event.captainId) {
+    const captain = await tx.user.findUnique({ where: { id: event.captainId }, select: { email: true, isOwner: true } });
+    if (captain && !captain.isOwner && captain.email !== user.email)
+      out.push({
+        to: captain.email,
+        subject: `${what}: ${user.name} · ${event.title}`,
+        text: `Здраво капитенке!\n\n${what}: ${user.name}${isMember(user, now) ? " (членка ♛)" : ""}\n${event.title}, ${formatDateTime(event.startsAt, "mk")}\n\nДоаѓаат: ${going} / ${event.maxSpots}${waiting ? ` · на листа на чекање: ${waiting}` : ""}\n${appUrl(`/app/events/${event.id}`)}\n\nСкопјанки`,
+      });
+  }
 }

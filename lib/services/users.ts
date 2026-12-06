@@ -81,7 +81,7 @@ export async function decideUser(db: Db, userId: string, approve: boolean, now =
 }
 
 /** Membership paid in cash or given by the organiser. `until` null ends it. */
-export async function setMembership(db: Db, userId: string, until: Date | null) {
+export async function setMembership(db: Db, userId: string, until: Date | null, now = new Date()) {
   const u = await db.user.findUniqueOrThrow({ where: { id: userId } });
   let memberNumber = u.memberNumber;
   if (until && memberNumber == null) memberNumber = await nextMemberNumber(db);
@@ -89,7 +89,7 @@ export async function setMembership(db: Db, userId: string, until: Date | null) 
     where: { id: userId },
     data: { memberUntil: until, memberNumber, ...(until ? { membershipRequestedAt: null } : {}) },
   });
-  if (until) await upgradeNewMembers(db, new Date(), userId);
+  if (until) await upgradeNewMembers(db, now, userId);
   return updated;
 }
 

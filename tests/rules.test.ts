@@ -355,3 +355,19 @@ describe("organiser fixes the price now", () => {
     expect((await db.event.findUniqueOrThrow({ where: { id: e.id } })).lockedPriceMember).toBeNull();
   });
 });
+
+describe("last 24 hours show one price", () => {
+  it("one price for the girls signed up now, still moving with sign-ups", async () => {
+    const { loadEventCards } = await import("@/lib/views");
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id, { minSpots: 4, maxSpots: 10 });
+    await db.event.update({ where: { id: e.id }, data: { totalCost: 2100, startsAt: new Date(Date.now() + 20 * 3600_000), publishedAt: new Date(Date.now() - 5 * DAY) } });
+    const gs = [];
+    for (let i = 0; i < 7; i++) { const g = await girl(); await reserve(db, g.id, e.id); gs.push(g); }
+    const r1 = (await loadEventCards({ id: e.id }, null))[0].range!;
+    expect(r1.member).toEqual([300, 300]);
+    expect(r1.fixed).toBe(true);
+    await cancelReservation(db, gs[0].id, e.id);
+    expect((await loadEventCards({ id: e.id }, null))[0].range!.member).toEqual([350, 350]);
+  });
+});

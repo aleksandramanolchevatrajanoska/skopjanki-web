@@ -32,6 +32,11 @@ export function coverOf(e: { id: string; imageUrl: string | null; hasPoster: boo
   return null;
 }
 
+/** Less than 24 hours to the start. */
+function lastDay(startsAt: Date, now = new Date()) {
+  return now.getTime() >= startsAt.getTime() - 24 * 3600_000 && now < startsAt;
+}
+
 export async function loadEventCards(where: Prisma.EventWhereInput, userId: string | null, order: "asc" | "desc" = "asc") {
   const events = await prisma.event.findMany({
     where,
@@ -58,7 +63,14 @@ export async function loadEventCards(where: Prisma.EventWhereInput, userId: stri
             );
             return { nonMember: [p.nonMember, p.nonMember] as [number, number], member: [p.member, p.member] as [number, number], fixed: true };
           })()
-        : priceRange(e, c.nonMembers, c.members);
+        : lastDay(e.startsAt) && e.pricingMode === "SPLIT" && c.members + c.nonMembers > 0
+          ? (() => {
+              // The last 24 hours show one price, for the girls signed up now. Only the display: it still
+              // follows the sign-ups (down if a girl joins, up if one leaves).
+              const p = pricesFor(e, c.nonMembers, c.members)!;
+              return { nonMember: [p.nonMember, p.nonMember] as [number, number], member: [p.member, p.member] as [number, number], fixed: true };
+            })()
+          : priceRange(e, c.nonMembers, c.members);
     const { reservations, poster, photos, ...rest } = e;
     return {
       ...rest,

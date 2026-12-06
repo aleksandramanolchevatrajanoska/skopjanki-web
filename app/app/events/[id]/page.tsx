@@ -9,7 +9,7 @@ import { isMember, isMembersOnly, TRIAL_EVENTS } from "@/lib/membership";
 import { attempt, str } from "@/lib/act";
 import { agendaRow, fmtPrice, fmtRange, isFree, loadEventCards, posterUrl, samePrice } from "@/lib/views";
 import { formatDateTime, isDateTba } from "@/lib/time";
-import { lockTime, AppError, trialEventsUsed } from "@/lib/services/common";
+import { lockTime, AppError, trialEventsUsed, fixPriceNow } from "@/lib/services/common";
 import { reserve, cancelReservation, acceptOffer, changesLocked, requestLeave, decideLeave } from "@/lib/services/reservations";
 import { applyCaptain, removeCaptain } from "@/lib/services/captains";
 import { saveAttendance, markDebtPaid } from "@/lib/services/attendance";
@@ -121,6 +121,28 @@ async function doRemoveCaptain(form: FormData) {
   const id = String(form.get("eventId"));
   if (!user.isOwner) redirect(`/app/events/${id}`);
   await attempt(`/app/events/${id}`, () => removeCaptain(prisma, id), "captainRemoved");
+}
+
+async function doFixPrice(form: FormData) {
+  "use server";
+  const user = await requireApproved();
+  const id = String(form.get("eventId"));
+  if (!user.isOwner) redirect(`/app/events/${id}`);
+  await attempt(`/app/events/${id}`, () => fixPriceNow(prisma, id, form.get("fix") === "1"), "priceFixedNow");
+}
+
+async function doCaptainPays(form: FormData) {
+  "use server";
+  const user = await requireApproved();
+  const id = String(form.get("eventId"));
+  if (!user.isOwner) redirect(`/app/events/${id}`);
+  await attempt(`/app/events/${id}`, async () => {
+    const pays = form.get("pays") === "1";
+    await prisma.event.update({ where: { id }, data: { captainPays: pays } });
+    // A fixed price is worked out again for the new number of girls who pay.
+    const ev = await prisma.event.findUniqueOrThrow({ where: { id } });
+    if (ev.lockedPriceMember != null) await fixPriceNow(prisma, id, true);
+  }, "saved");
 }
 
 async function doAttendance(form: FormData) {
@@ -369,10 +391,10 @@ export default async function EventPage({ params, searchParams }: Params) {
                 </span>
               </p>
             )}
-            <p><span className="ev-ic" aria-hidden="true">✦</span><span className="meta">{host ? `${t.initiator}: ${host.name}${e.captainId === e.createdById ? ` (${t.captainFree})` : ""}` : t.hostedBySkopjanki}</span></p>
+            <p><span className="ev-ic" aria-hidden="true">✦</span><span className="meta">{host ? `${t.initiator}: ${host.name}${e.captainId === e.createdById && !e.captainPays ? ` (${t.captainFree})` : ""}` : t.hostedBySkopjanki}</span></p>
             {e.captain && (
               <div className="row" style={{ alignItems: "center", gap: 8 }}>
-                <p><span className="ev-ic" aria-hidden="true">♛</span><span>{t.captain}: <strong>{e.captain.name}</strong> <span className="meta">({t.captainFree})</span></span></p>
+                <p><span className="ev-ic" aria-hidden="true">♛</span><span>{t.captain}: <strong>{e.captain.name}</strong>{!e.captainPays && <> <span className="meta">({t.captainFree})</span></>}</span></p>
                 {user.isOwner && e.status !== "CANCELLED" && (
                   <form action={doRemoveCaptain}><input type="hidden" name="eventId" value={e.id} /><button className="btn sm ghost" type="submit">✕ {t.removeCaptain}</button></form>
                 )}
@@ -397,13 +419,30 @@ export default async function EventPage({ params, searchParams }: Params) {
               <p className="label">{e.lockedPriceMember != null ? t.priceLocked : t.price}</p>
               <p className="price">{isFree(e.range) ? t.freeEvent : myPrice![1] === 0 ? t.freeWord : <>{fmtRange(myPrice!)} <small className="meta">MKD</small></>}</p>
               <p className="meta">
-                {isFree(e.range) ? t.freeEventHint : samePrice(e.range) ? t.samePriceHint : `${t.nonMember}: ${fmtPrice(e.range.nonMember, t.freeWord)} · ${t.member}: ${fmtPrice(e.range.member, t.freeWord)}`}
+                {isFree(e.range) ? t.freeEventHint : samePrice(e.range) ? (e.captainPays ? t.samePriceAllHint : t.samePriceHint) : `${t.nonMember}: ${fmtPrice(e.range.nonMember, t.freeWord)} · ${t.member}: ${fmtPrice(e.range.member, t.freeWord)}`}
               </p>
               <p className="meta">
                 {e.kind === "FUSION" ? "Stripe" : t.priceCash}
                 {!e.range.fixed ? ` · ${t.priceRange}` : ""}
               </p>
               {captainFreeNow && <p className="meta">♛ {t.captainPaysNothing}</p>}
+              {user.isOwner && e.kind !== "FUSION" && e.pricingMode === "SPLIT" && (
+                <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                  <form action={doFixPrice}>
+                    <input type="hidden" name="eventId" value={e.id} />
+                    <input type="hidden" name="fix" value={e.lockedPriceMember != null ? "0" : "1"} />
+                    <button className="btn sm ghost" type="submit">{e.lockedPriceMember != null ? `🔓 ${t.unfixPrice}` : `🔒 ${t.fixPriceNow}`}</button>
+                  </form>
+                  {e.captainId && (
+                    <form action={doCaptainPays}>
+                      <input type="hidden" name="eventId" value={e.id} />
+                      <input type="hidden" name="pays" value={e.captainPays ? "0" : "1"} />
+                      <button className="btn sm ghost" type="submit">♛ {e.captainPays ? t.captainFreeAgain : t.captainPaysToo}</button>
+                    </form>
+                  )}
+                </div>
+              )}
+              {user.isOwner && e.captainPays && <p className="meta">♛ {t.captainPaysNote}</p>}
               {!member && !captainFreeNow && !isFree(e.range) && !samePrice(e.range) ? (
                 <p className="meta">♛ {t.asMemberYouPay} <strong>{fmtPrice(e.range.member, t.freeWord)}</strong> · <a href="/app/membership">{t.becomeMember}</a></p>
               ) : null}

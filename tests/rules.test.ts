@@ -336,3 +336,22 @@ describe("captain pays on one event", () => {
     expect((await loadEventCards({ id: e.id }, null))[0].range!.member[1]).toBe(300); // 2100 / 7
   });
 });
+
+describe("organiser fixes the price now", () => {
+  it("fixed from the girls signed up; does not go up when one leaves, goes down when more join; can be unfixed", async () => {
+    const { fixPriceNow } = await import("@/lib/services/common");
+    const { loadEventCards } = await import("@/lib/views");
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id, { minSpots: 1, maxSpots: 10 });
+    await db.event.update({ where: { id: e.id }, data: { totalCost: 2100 } });
+    const gs = [];
+    for (let i = 0; i < 7; i++) { const g = await girl(); await reserve(db, g.id, e.id, T0); gs.push(g); }
+    expect(await fixPriceNow(db, e.id, true, T0)).toEqual({ member: 300, nonMember: 300 });
+    await cancelReservation(db, gs[0].id, e.id, T0);
+    expect((await loadEventCards({ id: e.id }, null))[0].range!.member[1]).toBe(300);
+    for (let i = 0; i < 3; i++) await reserve(db, (await girl()).id, e.id, T0);
+    expect((await loadEventCards({ id: e.id }, null))[0].range!.member[1]).toBe(240); // 2100 / 9
+    await fixPriceNow(db, e.id, false);
+    expect((await db.event.findUniqueOrThrow({ where: { id: e.id } })).lockedPriceMember).toBeNull();
+  });
+});

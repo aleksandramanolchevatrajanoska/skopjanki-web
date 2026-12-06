@@ -166,3 +166,21 @@ export async function trialEventsUsed(db: Tx | Db, userId: string) {
     where: { userId, isMember: false, status: { in: ["CONFIRMED", "OFFERED", "PENDING_PAYMENT"] }, OR: [{ attended: null }, { attended: true }] },
   });
 }
+
+/**
+ * The organiser fixes the price now, from the girls signed up at this moment. After that it only
+ * goes down (if more girls join), never up. `false` lets it follow the sign-ups again.
+ */
+export async function fixPriceNow(db: Db, eventId: string, fix: boolean, now = new Date()) {
+  const e = await db.event.findUniqueOrThrow({ where: { id: eventId } });
+  if (!fix) {
+    await db.event.update({ where: { id: eventId }, data: { lockedPriceMember: null, lockedPriceNonMember: null } });
+    return null;
+  }
+  const rs = await db.reservation.findMany({ where: { eventId, status: "CONFIRMED" } });
+  const c = payingCounts(e, rs);
+  const p = c.members + c.nonMembers > 0 ? pricesFor(e, c.nonMembers, c.members) : pricesFor(e, 1, 0);
+  if (!p) throw new AppError("PRICE_NOT_SET");
+  await db.event.update({ where: { id: eventId }, data: { lockedAt: e.lockedAt ?? now, lockedPriceMember: p.member, lockedPriceNonMember: p.nonMember } });
+  return p;
+}

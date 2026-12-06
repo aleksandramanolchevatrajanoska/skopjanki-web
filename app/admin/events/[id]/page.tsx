@@ -109,8 +109,8 @@ export default async function AdminEvent({ params, searchParams }: { params: Pro
     <>
       <p><a href="/admin/events" className="meta">← Events</a> · <a href={`/app/events/${id}`} className="meta">Open as the girls see it (and mark attendance)</a></p>
       <h1>{e.title}</h1>
-      <p className="meta">{formatDateTime(e.startsAt, "en")} · {e.status.toLowerCase()}{e.lockedAt ? ` · price fixed: ${e.lockedPriceNonMember} / ${e.lockedPriceMember} MKD` : ""}</p>
-      {e.lockedAt && e.pricingMode === "SPLIT" && (
+      <p className="meta">{formatDateTime(e.startsAt, "en")} · {e.status.toLowerCase()}{e.lockedPriceMember != null ? ` · price fixed: ${e.lockedPriceNonMember} / ${e.lockedPriceMember} MKD` : ""}{e.captainPays ? " · captain pays" : ""}</p>
+      {e.lockedPriceMember != null && e.pricingMode === "SPLIT" && (
         <form action={reshare} className="row" style={{ gap: 8, alignItems: "center" }}>
           <input type="hidden" name="id" value={e.id} />
           <button className="btn sm" type="submit">↻ Recalculate the price for the girls on the list now</button>

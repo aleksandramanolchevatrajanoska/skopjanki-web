@@ -50,6 +50,9 @@ export async function EventPreview({ id, pending }: { id: string; pending: boole
         ) : e.kind === "FUSION" ? null : (
           <p className="meta" style={{ margin: 0 }}>{t.priceSoon}</p>
         )}
+        {e.range && !e.hidePrice && e.range.canDrop && (
+          <p className="meta" style={{ margin: 0 }}>{t.priceCanDrop.charAt(0).toUpperCase() + t.priceCanDrop.slice(1)}.</p>
+        )}
       </div>
 
       {e.description && <p className="ev-desc" style={{ marginTop: 16 }}>{e.description}</p>}

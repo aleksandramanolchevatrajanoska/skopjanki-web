@@ -109,6 +109,9 @@ export async function runLifecycle(db: Db, now = new Date()) {
           e.partner?.mapsUrl ? `Мапа: ${e.partner.mapsUrl}` : "",
           `Пријавени: ${people} ${people === 1 ? "девојка" : "девојки"}`,
           price ? `Твојата цена: ${price}` : "",
+          price && e.pricingMode === "SPLIT" && e.kind !== "FUSION" && !(id === e.captainId && hasCaptainSeat(e)) && people < e.maxSpots
+            ? `(Цената може да се намали ако се пријават уште девојки.)`
+            : "",
           ``,
           ...(rsvp
             ? [`Те молиме потврди дали доаѓаш (едно кликнување):`, rsvp, `Ако не можеш, кажи ни таму: местото оди на следната девојка од листата. Ништо не должиш.`, ``]

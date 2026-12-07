@@ -49,7 +49,7 @@ export function EventCardView({ e, locale, member }: { e: EventCard; locale: Loc
           ) : (
             <>
               <strong>{fmtPrice(member ? e.range.member : e.range.nonMember, t.freeWord)}</strong>{" "}
-              <span className="meta">{samePrice(e.range) ? t.perGirl : <>{member ? t.member : t.nonMember}{!member ? ` · ${t.member}: ${fmtPrice(e.range.member, t.freeWord)}` : ""}</>}</span>
+              <span className="meta">{e.range.canDrop ? `${t.perGirl} · ${t.priceCanDrop}` : samePrice(e.range) ? t.perGirl : <>{member ? t.member : t.nonMember}{!member ? ` · ${t.member}: ${fmtPrice(e.range.member, t.freeWord)}` : ""}</>}</span>
             </>
           )}
         </p>

@@ -45,7 +45,7 @@ export function pricesFor(e: PricedEvent, payingNonMembers: number, payingMember
   }
 }
 
-export type PriceRange = { nonMember: [number, number]; member: [number, number]; fixed: boolean };
+export type PriceRange = { nonMember: [number, number]; member: [number, number]; fixed: boolean; canDrop?: boolean };
 
 /**
  * Range shown while sign-up is open: the high end is the price if the group stays as it is now

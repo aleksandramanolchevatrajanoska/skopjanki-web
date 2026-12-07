@@ -367,6 +367,7 @@ describe("last 24 hours show one price", () => {
     const r1 = (await loadEventCards({ id: e.id }, null))[0].range!;
     expect(r1.member).toEqual([300, 300]);
     expect(r1.fixed).toBe(true);
+    expect(r1.canDrop).toBe(true); // 7 of 10: more girls can still join
     await cancelReservation(db, gs[0].id, e.id);
     expect((await loadEventCards({ id: e.id }, null))[0].range!.member).toEqual([350, 350]);
   });

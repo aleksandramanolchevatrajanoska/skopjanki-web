@@ -1,6 +1,6 @@
 import type { Event, Partner, Prisma, Reservation, User } from "@prisma/client";
 import { prisma } from "./db";
-import { priceRange, pricesFor, type PriceRange } from "./pricing";
+import { hasCaptainSeat, priceRange, pricesFor, type PriceRange } from "./pricing";
 import { earlyAccessEnds, lockedLower, payingCounts } from "./services/common";
 
 export type EventCard = Event & {
@@ -68,7 +68,7 @@ export async function loadEventCards(where: Prisma.EventWhereInput, userId: stri
               // The last 24 hours show one price, for the girls signed up now. Only the display: it still
               // follows the sign-ups (down if a girl joins, up if one leaves).
               const p = pricesFor(e, c.nonMembers, c.members)!;
-              return { nonMember: [p.nonMember, p.nonMember] as [number, number], member: [p.member, p.member] as [number, number], fixed: true };
+              return { nonMember: [p.nonMember, p.nonMember] as [number, number], member: [p.member, p.member] as [number, number], fixed: true, canDrop: c.members + c.nonMembers + (hasCaptainSeat(e) && e.captainId ? 1 : 0) < e.maxSpots };
             })()
           : priceRange(e, c.nonMembers, c.members);
     const { reservations, poster, photos, ...rest } = e;

@@ -424,6 +424,7 @@ export default async function EventPage({ params, searchParams }: Params) {
               <p className="meta">
                 {e.kind === "FUSION" ? "Stripe" : t.priceCash}
                 {!e.range.fixed ? ` · ${t.priceRange}` : ""}
+                {e.range.canDrop ? ` · ${t.priceCanDrop}` : ""}
               </p>
               {captainFreeNow && <p className="meta">♛ {t.captainPaysNothing}</p>}
               {user.isOwner && e.kind !== "FUSION" && e.pricingMode === "SPLIT" && (

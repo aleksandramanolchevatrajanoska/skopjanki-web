@@ -532,7 +532,7 @@ export default async function EventPage({ params, searchParams }: Params) {
                 <form action={doCancel}>
                   <input type="hidden" name="eventId" value={e.id} />
                   {late && mine.status === "CONFIRMED" && e.kind !== "FUSION" && <p className="meta">{t.cancelLateWarn}</p>}
-                  <button className="btn ghost sm" type="submit">{t.cancel}</button>
+                  <button className="btn ghost sm" type="submit">{mine.status === "WAITLIST" ? t.leaveWaitlist : t.cancel}</button>
                 </form>
               )}
               {canHaveCaptain(e) && !e.captainId && (

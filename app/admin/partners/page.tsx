@@ -36,7 +36,8 @@ async function save(form: FormData) {
   const data = fields(form);
   if (!data.name) return;
   const partner = id ? await prisma.partner.update({ where: { id }, data }) : await prisma.partner.create({ data });
-  await setPartnerDiscount(prisma, partner.id, int(form.get("memberDiscountPct")));
+  // Empty = no percentage discount (e.g. a fusion host); the benefits are written as text below.
+  await setPartnerDiscount(prisma, partner.id, int(form.get("memberDiscountPct")) ?? 0);
   revalidatePath("/admin/partners");
   revalidatePath("/");
 }
@@ -132,10 +133,10 @@ function PartnerForm({ p }: { p?: Partner & { logo?: { updatedAt: Date } | null 
         <div><label>Address</label><input name="address" defaultValue={p?.address ?? ""} /></div>
         <div><label>Google Maps link</label><input name="mapsUrl" defaultValue={p?.mapsUrl ?? ""} /></div>
         <div><label>Instagram</label><input name="instagram" defaultValue={p?.instagram ?? ""} placeholder="pointer.tennis" /></div>
-        <div><label htmlFor={`disc-${p?.id ?? "new"}`}>Member discount on our terms (%, empty = 20)</label><input id={`disc-${p?.id ?? "new"}`} name="memberDiscountPct" type="number" min={0} max={90} step={1} defaultValue={p?.memberDiscountPct ?? ""} placeholder="20" /></div>
+        <div><label htmlFor={`disc-${p?.id ?? "new"}`}>Попуст за членки на нашите термини (%, необавезно; празно = без попуст)</label><input id={`disc-${p?.id ?? "new"}`} name="memberDiscountPct" type="number" min={0} max={90} step={1} defaultValue={p?.memberDiscountPct ? p.memberDiscountPct : ""} placeholder="пр. 20" /></div>
         <div><label>Website (clicking the partner opens it; else Instagram)</label><input name="website" defaultValue={p?.website ?? ""} placeholder="https://…" /></div>
         <div><label>Contact shown on the site (phone or email)</label><input name="contact" defaultValue={p?.contact ?? ""} placeholder="070 123 456" /></div>
-        <div><label>What members get (shown on the site)</label><input name="offer" defaultValue={p?.offer ?? ""} placeholder="15% off court rental" /></div>
+        <div style={{ gridColumn: "1 / -1" }}><label>Бенефити / опис (слободен текст, се гледа на сајтот)</label><textarea name="offer" rows={3} defaultValue={p?.offer ?? ""} placeholder="пр. Домаќин на нашите fusion настани · бесплатна чаша вино за членките · 10% на опрема" /></div>
         <div><label>Discount code (members only)</label><input name="code" defaultValue={p?.code ?? ""} placeholder="SKOPJANKI15" /></div>
       </div>
       <label>Internal notes, organiser only (deal, prices, min/max)</label><textarea name="notes" rows={2} defaultValue={p?.notes ?? ""} />

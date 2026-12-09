@@ -42,11 +42,11 @@ export function PartnerCard({ p, locale, member }: { p: PartnerWithLogo; locale:
         {site && <a className="btn sm ghost" href={site} {...ext}>{t.website}</a>}
         {igUrl && <a className="btn sm ghost" href={igUrl} {...ext}>@{ig}</a>}
       </p>
-      <p className="partner-discount"><strong>−{p.memberDiscountPct ?? 20}%</strong> {t.partnerMemberDiscount}</p>
+      {(p.memberDiscountPct ?? 0) > 0 && <p className="partner-discount"><strong>−{p.memberDiscountPct}%</strong> {t.partnerMemberDiscount}</p>}
       {(p.offer || p.code) && (
         <div className="offer">
-          <p className="label">{t.partnerOffer}</p>
-          {p.offer && <p>{p.offer}</p>}
+          <p className="label">{(p.memberDiscountPct ?? 0) > 0 ? t.partnerOffer : t.partnerAbout}</p>
+          {p.offer && <p style={{ whiteSpace: "pre-line" }}>{p.offer}</p>}
           {p.code &&
             (member ? (
               <p className="row"><span>{t.partnerCode}:</span> <code className="code">{p.code.split(/(?<=[_\-.])/).map((part, i) => <span key={i}>{part}<wbr /></span>)}</code> <CopyButton value={p.code} label={t.copy} done={t.copied} /></p>

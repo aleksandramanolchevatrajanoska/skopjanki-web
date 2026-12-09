@@ -694,7 +694,7 @@ describe("member discount per partner", () => {
     const other = await weekly(owner.id, { title: "No partner", memberDiscountPct: undefined });
     expect(other.memberDiscountPct).toBe(0);
     const plain = await db.partner.create({ data: { name: "Plain", activity: "Tennis" } });
-    expect((await weekly(owner.id, { title: "Plain partner", partnerId: plain.id, memberDiscountPct: undefined })).memberDiscountPct).toBe(20);
+    expect((await weekly(owner.id, { title: "Plain partner", partnerId: plain.id, memberDiscountPct: undefined })).memberDiscountPct).toBe(0); // no % at the partner: no discount
     await setPartnerDiscount(db, p.id, 25, T0);
     expect((await db.event.findUniqueOrThrow({ where: { id: ev.id } })).memberDiscountPct).toBe(25);
   });

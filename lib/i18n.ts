@@ -43,6 +43,7 @@ const en = {
   ],
   partnersTitle: "Our partners",
   partnerMemberDiscount: "for members on Skopjanki terms here",
+  partnerAbout: "With Skopjanki",
   howTitle: "How it works",
   how: [
     "Ask to join. The organiser approves every girl.",
@@ -690,6 +691,7 @@ const mk: Dict = {
   ],
   partnersTitle: "Наши партнери",
   partnerMemberDiscount: "за членките на термините на Скопјанки тука",
+  partnerAbout: "Со Скопјанки",
   howTitle: "Како функционира",
   how: [
     "Побарај да се приклучиш. Организаторката ја одобрува секоја девојка.",

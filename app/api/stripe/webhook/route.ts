@@ -24,6 +24,8 @@ async function syncSubscription(sub: Stripe.Subscription) {
   if (!user) return;
   const active = ["active", "trialing", "past_due"].includes(sub.status);
   const end = periodEnd(sub);
+  // The organiser ended this membership herself ("Remove membership"): leave it ended.
+  if (!active && sub.metadata?.endedByClub === "1") return;
   await prisma.user.update({
     where: { id: user.id },
     data: {

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { attempt, int } from "@/lib/act";
 import { isMember, MEMBERSHIP_MKD } from "@/lib/membership";
 import { addMonths } from "@/lib/time";
-import { addGirl, adminUpdateProfile, closeCancelRequest, decideUser, setMembership } from "@/lib/services/users";
+import { addGirl, adminUpdateProfile, closeCancelRequest, decideUser, endMembership, setMembership } from "@/lib/services/users";
 import { BACKGROUNDS, dicts } from "@/lib/i18n";
 import { str } from "@/lib/act";
 import { markDebtPaid } from "@/lib/services/attendance";
@@ -31,6 +31,13 @@ async function membership(form: FormData) {
     const base = u.memberUntil && u.memberUntil > new Date() ? u.memberUntil : new Date();
     await setMembership(prisma, id, months > 0 ? addMonths(base, months) : null); // to the same date next month
   });
+}
+
+/** Ends the membership now, quietly (no email), and cancels her Stripe subscription. */
+async function removeMembership(form: FormData) {
+  "use server";
+  await requireOwner();
+  await attempt("/admin/girls", () => endMembership(prisma, String(form.get("id"))), "saved");
 }
 
 async function add(form: FormData) {
@@ -281,6 +288,14 @@ export default async function Girls({ searchParams }: { searchParams: Promise<Re
                         <option value="1">+1 month</option><option value="3">+3 months</option><option value="12">+12 months</option><option value="0">End</option>
                       </select>
                       <button className="btn sm ghost" type="submit">Set</button>
+                    </form>
+                  )}
+                  {u.status === "APPROVED" && !u.isOwner && u.memberUntil && u.memberUntil > new Date() && (
+                    <form action={removeMembership} style={{ marginTop: 6 }}>
+                      <input type="hidden" name="id" value={u.id} />
+                      <label className="row check" style={{ fontWeight: 400 }}><input type="checkbox" name="sure" required /> Тргни ѝ го членството на {u.name} сега</label>
+                      <p className="meta" style={{ margin: "2px 0 6px" }}>Не добива мејл. Веднаш е нечленка: без крунче, без предност и без членски цени.{u.stripeSubscriptionId ? " Претплатата на Stripe се откажува веднаш, без нови наплати." : ""}</p>
+                      <button className="btn sm ghost" type="submit">✕ Тргни членство</button>
                     </form>
                   )}
                 </td>

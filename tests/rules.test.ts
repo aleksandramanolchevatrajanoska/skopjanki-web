@@ -372,3 +372,19 @@ describe("last 24 hours show one price", () => {
     expect((await loadEventCards({ id: e.id }, null))[0].range!.member).toEqual([350, 350]);
   });
 });
+
+describe("organiser removes a membership", () => {
+  it("ends it now, quietly: no email, coming sign-ups become non-member ones", async () => {
+    const { endMembership } = await import("@/lib/services/users");
+    const { isMember } = await import("@/lib/membership");
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id);
+    const m = await girl({ member: true });
+    await reserve(db, m.id, e.id, T0);
+    await db.emailLog.deleteMany();
+    await endMembership(db, m.id, T0);
+    expect(isMember(await db.user.findUniqueOrThrow({ where: { id: m.id } }), T0)).toBe(false);
+    expect((await db.reservation.findFirstOrThrow({ where: { userId: m.id } })).isMember).toBe(false);
+    expect(await db.emailLog.count({ where: { to: { contains: m.email } } })).toBe(0);
+  });
+});

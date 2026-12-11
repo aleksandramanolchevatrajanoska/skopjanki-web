@@ -226,3 +226,28 @@ export async function memberSpotsLeft(db: Db, now = new Date()) {
   const taken = await db.user.count({ where: { isOwner: false, memberUntil: { gt: now } } });
   return { total: MEMBER_SPOTS, taken, left: Math.max(0, MEMBER_SPOTS - taken) };
 }
+
+/**
+ * The organiser ends a girl's membership now, quietly: no email from us. A Stripe subscription is
+ * cancelled at once (marked so the webhook doesn't give the paid month back), and her coming
+ * sign-ups count as a non-member's.
+ */
+export async function endMembership(db: Db, userId: string, now = new Date()) {
+  const u = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (u.stripeSubscriptionId) {
+    const { stripe } = await import("../stripe");
+    const s = stripe();
+    try {
+      await s.subscriptions.update(u.stripeSubscriptionId, { metadata: { userId: u.id, endedByClub: "1" } });
+      await s.subscriptions.cancel(u.stripeSubscriptionId, { prorate: false, invoice_now: false });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code !== "resource_missing") throw new AppError("STRIPE_CANCEL_FAILED"); // already gone is fine
+    }
+  }
+  await db.user.update({ where: { id: userId }, data: { memberUntil: null, membershipCancelRequestedAt: null } });
+  await db.reservation.updateMany({
+    where: { userId, isMember: true, status: { in: ["CONFIRMED", "WAITLIST", "OFFERED"] }, event: { startsAt: { gt: now }, kind: { not: "FUSION" } } },
+    data: { isMember: false },
+  });
+}

@@ -1,5 +1,6 @@
 import { appUrl } from "../email";
 import { formatDateTime } from "../time";
+import { pricesFor } from "../pricing";
 import { AppError, flush, lockEventRow, reshareLocked, tellOwner, type Db } from "./common";
 import { chargeLateLeave } from "./reservations";
 
@@ -114,6 +115,28 @@ export async function addParticipant(db: Db, actorId: string, eventId: string, u
   if (!girl || girl.status !== "APPROVED") throw new AppError("NOT_FOUND");
   const member = girl.isOwner || (girl.memberUntil != null && girl.memberUntil > now);
   const before = await db.reservation.findUnique({ where: { eventId_userId: { eventId, userId } } });
+  const ev0 = await db.event.findUniqueOrThrow({ where: { id: eventId } });
+  // A paid fusion event: a girl let in from the waiting list still pays online, so she gets
+  // the seat as an offer with 48 hours to pay (the "Pay" button on the event page).
+  const fusionPrice = ev0.kind === "FUSION" ? pricesFor(ev0, 0, 0) : null;
+  const due = fusionPrice ? (member ? fusionPrice.member : fusionPrice.nonMember) : 0;
+  if (before && (before.status === "WAITLIST" || before.status === "CANCELLED") && due > 0 && ev0.startsAt > now) {
+    const until = new Date(Math.min(now.getTime() + 48 * 3600_000, ev0.startsAt.getTime()));
+    const r = await db.reservation.update({
+      where: { id: before.id },
+      data: { status: "OFFERED", offeredUntil: until, isMember: member, cancelledAt: null, holdUntil: null },
+    });
+    const mk = girl.locale !== "en";
+    const link = appUrl(`/app/events/${eventId}`);
+    await flush([{
+      to: girl.email,
+      subject: mk ? `Влезе: ${ev0.title} · плати за да го зачуваш местото` : `You're in: ${ev0.title} · pay to keep your seat`,
+      text: mk
+        ? `Здраво ${girl.name}! Имаш место на „${ev0.title}“, ${formatDateTime(ev0.startsAt, "mk")}.\nПлати до ${formatDateTime(until, "mk")} на страницата на настанот, инаку местото оди на друга:\n${link}\n\nСкопјанки`
+        : `Hi ${girl.name}! You have a seat at "${ev0.title}", ${formatDateTime(ev0.startsAt, "en")}.\nPay by ${formatDateTime(until, "en")} on the event page, otherwise the seat goes to someone else:\n${link}\n\nSkopjanki`,
+    }]);
+    return r;
+  }
   const r = await db.reservation.upsert({
     where: { eventId_userId: { eventId, userId } },
     create: { eventId, userId, status: "CONFIRMED", isMember: member },
@@ -126,7 +149,9 @@ export async function addParticipant(db: Db, actorId: string, eventId: string, u
     const mk = girl.locale !== "en";
     await flush([{
       to: girl.email,
-      subject: mk ? `Те додадовме: ${e.title}` : `You've been added: ${e.title}`,
+      subject: before?.status === "WAITLIST"
+        ? mk ? `Влезе: ${e.title}` : `You're in: ${e.title}`
+        : mk ? `Те додадовме: ${e.title}` : `You've been added: ${e.title}`,
       text: mk
         ? `Здраво ${girl.name}! Те додадовме на „${e.title}“, ${formatDateTime(e.startsAt, "mk")}${e.place ? `, ${e.place}` : ""}.\nДетали, цена и чат:\n${appUrl(`/app/events/${e.id}`)}\n\nСкопјанки`
         : `Hi ${girl.name}! You've been added to "${e.title}", ${formatDateTime(e.startsAt, "en")}${e.place ? `, ${e.place}` : ""}.\nDetails, price and chat:\n${appUrl(`/app/events/${e.id}`)}\n\nSkopjanki`,

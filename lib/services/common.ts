@@ -39,8 +39,9 @@ export async function seatsTaken(tx: Tx, eventId: string, now: Date) {
 }
 
 /** End of the members' first hours. A member's own plan has none: everyone can join straight away. */
-export function earlyAccessEnds(e: Pick<Event, "publishedAt" | "memberEarlyHours" | "kind">) {
+export function earlyAccessEnds(e: Pick<Event, "publishedAt" | "memberEarlyHours" | "kind"> & { pickWaitlist?: boolean }) {
   if (!e.publishedAt) return null;
+  if (e.pickWaitlist) return null; // the owner picks who comes: no members-first window
   return new Date(e.publishedAt.getTime() + (e.kind === "MEMBER_PLAN" ? 0 : e.memberEarlyHours) * HOUR);
 }
 

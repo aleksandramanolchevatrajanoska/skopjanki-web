@@ -58,7 +58,7 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
     let creditUsed = 0;
     let amountDue: number | undefined;
 
-    if (full || earlyWait) status = "WAITLIST";
+    if (full || earlyWait || event.pickWaitlist) status = "WAITLIST";
     else if (event.kind === "FUSION") {
       const price = fusionPrice(event, member);
       creditUsed = Math.min(user.creditBalance, price);
@@ -85,7 +85,12 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
       const place = await tx.reservation.count({ where: { eventId, status: "WAITLIST", createdAt: { lte: r.createdAt } } });
       const mk = user.locale !== "en";
       const link = appUrl(`/app/events/${eventId}`);
-      const why = earlyWait
+      const picked = event.pickWaitlist;
+      const why = picked
+        ? mk
+          ? `На овој настан сите одат прво на листа на чекање, а ние избираме кои доаѓаат. Ако влезеш, ќе добиеш email „Влезе“.`
+          : `For this event everyone goes on the waiting list first, and we choose who comes. If you get a seat, you'll get a "You're in" email.`
+        : earlyWait
         ? mk
           ? `Првите 48 часа настанот е само за членки (до ${formatDateTime(early!, "mk")}). Тогаш, ако остане место, влегуваш по редот на пријавување и ќе добиеш email „Влезе“.`
           : `For the first 48 hours this event is for members only (until ${formatDateTime(early!, "en")}). Then, if a seat is left, you're in, in the order you joined, and you'll get a "You're in" email.`
@@ -94,10 +99,12 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
           : `All seats are taken. If someone cancels, the seat goes to the next girl on the list and you'll get an email.`;
       out.push({
         to: user.email,
-        subject: mk ? `Листа на чекање (#${place}): ${event.title} · уште немаш место` : `Waiting list (#${place}): ${event.title} · no seat yet`,
+        subject: picked
+          ? mk ? `Листа на чекање: ${event.title} · уште немаш место` : `Waiting list: ${event.title} · no seat yet`
+          : mk ? `Листа на чекање (#${place}): ${event.title} · уште немаш место` : `Waiting list (#${place}): ${event.title} · no seat yet`,
         text: mk
-          ? `Здраво ${user.name}!\n\nНа листа на чекање си за „${event.title}“ (${formatDateTime(event.startsAt, "mk")}). Си #${place} на листата.\n\nВАЖНО: ова НЕ е потврдено место. Не доаѓај додека не добиеш email „Влезе“.\n\n${why}\n\n${link}\n\nСкопјанки`
-          : `Hi ${user.name}!\n\nYou're on the waiting list for "${event.title}" (${formatDateTime(event.startsAt, "en")}). You're #${place} on the list.\n\nIMPORTANT: this is NOT a confirmed seat. Don't come unless you get a "You're in" email.\n\n${why}\n\n${link}\n\nSkopjanki`,
+          ? `Здраво ${user.name}!\n\nНа листа на чекање си за „${event.title}“ (${formatDateTime(event.startsAt, "mk")}).${picked ? "" : ` Си #${place} на листата.`}\n\nВАЖНО: ова НЕ е потврдено место. Не доаѓај додека не добиеш email „Влезе“.\n\n${why}\n\n${link}\n\nСкопјанки`
+          : `Hi ${user.name}!\n\nYou're on the waiting list for "${event.title}" (${formatDateTime(event.startsAt, "en")}).${picked ? "" : ` You're #${place} on the list.`}\n\nIMPORTANT: this is NOT a confirmed seat. Don't come unless you get a "You're in" email.\n\n${why}\n\n${link}\n\nSkopjanki`,
       });
     }
     return { reservationId: r.id, status, amountDue };
@@ -161,6 +168,7 @@ async function handleReplacement(tx: Tx, event: Event, now: Date, out: Outbox) {
 /** Gives free seats to the first girls on the waiting list (12 hours to confirm). */
 export async function offerNext(tx: Tx, event: Event, now: Date, out: Outbox) {
   if (event.status !== "APPROVED" || event.startsAt <= now) return;
+  if (event.pickWaitlist) return; // the owner picks who comes: nobody moves up by herself
   // While the members' first 48 hours run, only members on the waiting list get a freed seat.
   const early = earlyAccessEnds(event);
   const membersOnlyNow = early != null && now < early;
@@ -345,6 +353,7 @@ export async function releaseEarlyWaitlists(db: Db, now = new Date()) {
       await lockEventRow(tx, e.id);
       const ev = await tx.event.findUniqueOrThrow({ where: { id: e.id } });
       if (ev.earlyReleasedAt) return;
+      if (ev.pickWaitlist) return; // the owner picks who comes
       await tx.event.update({ where: { id: ev.id }, data: { earlyReleasedAt: now } });
       if (ev.kind === "FUSION") {
         await offerNext(tx, ev, now, out);

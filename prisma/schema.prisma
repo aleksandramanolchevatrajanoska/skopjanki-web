@@ -173,6 +173,7 @@ model Event {
   memberEarlyHours  Int         @default(48)
   hidePrice         Boolean     @default(false) // price not shown publicly; she sees it when she pays
   captainPays       Boolean     @default(false) // this once the captain pays her share like everyone else
+  pickWaitlist      Boolean     @default(false) // everyone who signs up goes on the waiting list; the owner picks who comes
   lockHours         Int         @default(48) // price locks & late-cancel window
   publishedAt       DateTime?
   lockedAt          DateTime?

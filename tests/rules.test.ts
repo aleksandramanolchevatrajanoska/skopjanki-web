@@ -215,6 +215,21 @@ describe("fusion (online, Stripe)", () => {
     expect((await reserve(db, g.id, e.id, T0)).amountDue).toBe(1800); // fusion: members first 48h, then trial girls too
   });
 
+  it("pick mode: everyone goes on the waiting list, nobody moves up alone, the owner lets her in to pay", async () => {
+    const e = await fusion();
+    const owner = await db.user.findFirstOrThrow({ where: { isOwner: true } });
+    await db.event.update({ where: { id: e.id }, data: { pickWaitlist: true } });
+    const m = await girl({ member: true });
+    expect((await reserve(db, m.id, e.id, T0)).status).toBe("WAITLIST"); // even a member, with seats free
+    await expireStale(db, new Date(T0.getTime() + DAY));
+    await releaseEarlyWaitlists(db, new Date(T0.getTime() + 3 * DAY));
+    expect((await db.reservation.findFirstOrThrow({ where: { userId: m.id } })).status).toBe("WAITLIST");
+    const { addParticipant } = await import("@/lib/services/eventdesk");
+    await addParticipant(db, owner.id, e.id, m.id, T0);
+    expect((await db.reservation.findFirstOrThrow({ where: { userId: m.id } })).status).toBe("OFFERED");
+    expect(await acceptOffer(db, m.id, e.id, T0)).toMatchObject({ status: "PENDING_PAYMENT", amountDue: 1500 });
+  });
+
   it("unpaid holds expire after 30 minutes and the seat is free again", async () => {
     const e = await fusion();
     const [a, b, c] = [await girl({ member: true }), await girl({ member: true }), await girl({ member: true })];

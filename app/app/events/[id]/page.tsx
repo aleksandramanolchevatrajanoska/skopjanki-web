@@ -131,6 +131,17 @@ async function doFixPrice(form: FormData) {
   await attempt(`/app/events/${id}`, () => fixPriceNow(prisma, id, form.get("fix") === "1"), "priceFixedNow");
 }
 
+/** Owner: everyone who signs up goes on the waiting list, and she picks who comes. */
+async function doPickWaitlist(form: FormData) {
+  "use server";
+  const user = await requireApproved();
+  const id = String(form.get("eventId"));
+  if (!user.isOwner) redirect(`/app/events/${id}`);
+  await attempt(`/app/events/${id}`, async () => {
+    await prisma.event.update({ where: { id }, data: { pickWaitlist: form.get("pick") === "1" } });
+  }, "saved");
+}
+
 async function doCaptainPays(form: FormData) {
   "use server";
   const user = await requireApproved();
@@ -334,6 +345,8 @@ export default async function EventPage({ params, searchParams }: Params) {
   const goingCount = confirmed.length + guests.length;
   // Fusion: how many signed up is the organiser's to know; the girls see only the bar filling up.
   const hideCount = e.kind === "FUSION" && !user.isOwner;
+  // "Everyone on the waiting list": the girls see no bar, no count and no place in line.
+  const hideFill = e.pickWaitlist && !user.isOwner;
 
   return (
     <article className="event-page">
@@ -401,12 +414,20 @@ export default async function EventPage({ params, searchParams }: Params) {
               </div>
             )}
           </div>
-          <div>
+          {!hideFill && <div>
             <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (goingCount / e.maxSpots) * 100)}%` }} /></div>
             {hideCount ? (
               goingCount >= e.maxSpots ? <p className="meta" style={{ marginTop: 6 }}>{t.fusionFull}</p> : null
             ) : <p className="meta" style={{ marginTop: 6 }}>{goingCount} / {e.maxSpots} {t.going} · min {e.minSpots}{e.waiting ? ` · ${e.waiting} ${t.waitlist}` : ""}{e.kind === "FUSION" ? ` · ${t.onlyYouSeeCount}` : ""}</p>}
-          </div>
+            {user.isOwner && e.pickWaitlist && <p className="meta">⏳ {t.pickWaitlistOn}</p>}
+            {user.isOwner && e.status !== "CANCELLED" && (
+              <form action={doPickWaitlist} style={{ marginTop: 8 }}>
+                <input type="hidden" name="eventId" value={e.id} />
+                <input type="hidden" name="pick" value={e.pickWaitlist ? "0" : "1"} />
+                <button className="btn sm ghost" type="submit">⏳ {e.pickWaitlist ? t.pickWaitlistOff : t.pickWaitlistButton}</button>
+              </form>
+            )}
+          </div>}
 
           {e.range && e.hidePrice && !mine && !user.isOwner && (
             <div>
@@ -478,7 +499,7 @@ export default async function EventPage({ params, searchParams }: Params) {
                     </>
                   ) : (
                     <button className="btn pink wide" type="submit">
-                      {e.confirmed >= e.maxSpots ? t.joinWaitlist : e.kind === "FUSION" && e.range ? t.reservePay : t.reserve}
+                      {e.confirmed >= e.maxSpots || e.pickWaitlist ? t.joinWaitlist : e.kind === "FUSION" && e.range ? t.reservePay : t.reserve}
                     </button>
                   )}
                 </form>
@@ -495,8 +516,8 @@ export default async function EventPage({ params, searchParams }: Params) {
               )}
               {mine?.status === "WAITLIST" && (
                 <div className="notice">
-                  <p style={{ margin: 0 }}><strong>{t.waitlistNoSeat.replace("{n}", String(waitingList.findIndex((p) => p.userId === user.id) + 1 || 1))}</strong></p>
-                  <p style={{ margin: "6px 0 0" }}>{earlyWaitNow ? `${t.membersFirstUntil} ${formatDateTime(e.earlyUntil!, locale)}. ${t.earlyWaitHint}` : t.onWaitlist}</p>
+                  <p style={{ margin: 0 }}><strong>{e.pickWaitlist ? t.waitlistPicked : t.waitlistNoSeat.replace("{n}", String(waitingList.findIndex((p) => p.userId === user.id) + 1 || 1))}</strong></p>
+                  <p style={{ margin: "6px 0 0" }}>{e.pickWaitlist ? t.pickWaitlistHint : earlyWaitNow ? `${t.membersFirstUntil} ${formatDateTime(e.earlyUntil!, locale)}. ${t.earlyWaitHint}` : t.onWaitlist}</p>
                 </div>
               )}
               {mine?.status === "PENDING_PAYMENT" && (

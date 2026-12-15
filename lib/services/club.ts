@@ -410,13 +410,21 @@ export async function notifyStampWinners(db: Db, now = new Date()) {
     },
     _count: { _all: true },
   });
-  const candidates = rows.filter((r) => r._count._all >= STAMPS_FOR_SURPRISE).map((r) => r.userId);
+  const captained = await db.event.groupBy({
+    by: ["captainId"],
+    where: { captainId: { not: null }, status: { not: "CANCELLED" }, startsAt: { gte: period.from, lt: now } },
+    _count: { _all: true },
+  });
+  const count = new Map(rows.map((r) => [r.userId, r._count._all]));
+  for (const c of captained) if (c.captainId) count.set(c.captainId, (count.get(c.captainId) ?? 0) + c._count._all);
+  // A rough count first (a captain on her own list counts twice); stampEvents below gives the exact number.
+  const candidates = [...count].filter(([, n]) => n >= STAMPS_FOR_SURPRISE).map(([id]) => id);
   const label = period.from.toISOString().slice(0, 10);
   for (const userId of candidates) {
     const key = `stamps3:${label}:${userId}`;
     if (await db.setting.findUnique({ where: { key } })) continue;
     const [user, events] = await Promise.all([db.user.findUnique({ where: { id: userId } }), stampEvents(db, userId, period.from, period.to, now)]);
-    if (!user || events.length < STAMPS_FOR_SURPRISE) continue;
+    if (!user || user.isOwner || events.length < STAMPS_FOR_SURPRISE) continue;
     await db.setting.create({ data: { key, value: now.toISOString() } });
     await tellOwner(db, null, `♛ ${user.name} собра ${STAMPS_FOR_SURPRISE} печатчиња`,
       `${user.name} (${user.email}) собра ${events.length} печатчиња овој месец. Време е за нејзиното изненадување 🎁\n\nНастани:\n${events.map((e) => `• ${e.title}, ${e.startsAt.toLocaleDateString("mk-MK", { timeZone: "Europe/Skopje" })}`).join("\n")}\n\n${appUrl("/admin/girls")}`);

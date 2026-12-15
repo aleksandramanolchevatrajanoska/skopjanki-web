@@ -88,8 +88,8 @@ export async function reserve(db: Db, userId: string, eventId: string, now = new
       const picked = event.pickWaitlist;
       const why = picked
         ? mk
-          ? `На овој настан сите одат прво на листа на чекање, а ние избираме кои доаѓаат. Ако влезеш, ќе добиеш email „Влезе“.`
-          : `For this event everyone goes on the waiting list first, and we choose who comes. If you get a seat, you'll get a "You're in" email.`
+          ? `На овој настан сите одат прво на листа на чекање. Ако влезеш, ќе добиеш email „Влезе“.`
+          : `For this event everyone goes on the waiting list first. If you get a seat, you'll get a "You're in" email.`
         : earlyWait
         ? mk
           ? `Првите 48 часа настанот е само за членки (до ${formatDateTime(early!, "mk")}). Тогаш, ако остане место, влегуваш по редот на пријавување и ќе добиеш email „Влезе“.`

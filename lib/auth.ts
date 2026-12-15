@@ -13,7 +13,7 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const normalizeEmail = (e: string) => e.trim().toLowerCase();
 
 /** Creates a one-time sign-in link. Returns false when there is no account for the email. */
-export async function sendLoginLink(rawEmail: string, locale = "en"): Promise<boolean> {
+export async function sendLoginLink(rawEmail: string, locale = "en", next?: string | null): Promise<boolean> {
   const email = normalizeEmail(rawEmail);
   let user = await prisma.user.findUnique({ where: { email } });
   if (!user && isOwnerEmail(email)) {
@@ -26,7 +26,10 @@ export async function sendLoginLink(rawEmail: string, locale = "en"): Promise<bo
   await prisma.loginToken.create({
     data: { tokenHash: sha(token), email, expiresAt: new Date(Date.now() + TOKEN_MINUTES * 60_000) },
   });
-  const link = appUrl(`/auth/verify?token=${token}`);
+  // The page she came from (e.g. a shared event) goes in the link itself: the email often opens
+  // in another browser (Gmail's), where the cookie set on the sign-in page isn't there.
+  const back = safeNext(next);
+  const link = appUrl(`/auth/verify?token=${token}${back ? `&next=${encodeURIComponent(back)}` : ""}`);
   await sendMail({
     to: email,
     subject: locale === "mk" ? "Твојот линк за најава во Skopjanki" : "Your Skopjanki sign-in link",

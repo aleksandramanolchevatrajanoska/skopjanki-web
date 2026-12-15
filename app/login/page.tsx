@@ -7,7 +7,7 @@ import { Flash } from "@/components/Flash";
 async function login(form: FormData) {
   "use server";
   const locale = await getLocale();
-  const ok = await sendLoginLink(str(form.get("email")), locale);
+  const ok = await sendLoginLink(str(form.get("email")), locale, str(form.get("next")));
   if (ok) await rememberNext(str(form.get("next")), 1);
   redirect(ok ? "/login?ok=loginSent" : "/login?ok=loginUnknown");
 }

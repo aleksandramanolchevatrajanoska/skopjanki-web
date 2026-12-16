@@ -24,7 +24,7 @@ import { canAddPhotos, removePhoto } from "@/lib/services/club";
 import { MediaCarousel, PhotoUploader, ShareButton, type MediaSlide } from "@/components/Interactive";
 import { toEmbed } from "@/lib/embeds";
 import { markCommissionPaid, workshopCommission } from "@/lib/services/workshops";
-import { addGuest, removeGuest, addNote, deleteNote, notesFor, canWriteNote, NOTE_MAX, addParticipant, removeParticipant } from "@/lib/services/eventdesk";
+import { addGuest, removeGuest, addNote, deleteNote, notesFor, canWriteNote, NOTE_MAX, addParticipant, removeParticipant, moveToWaitlist } from "@/lib/services/eventdesk";
 
 type Params = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> };
 
@@ -198,6 +198,14 @@ async function doRemoveParticipant(form: FormData) {
   const user = await requireApproved();
   const id = String(form.get("eventId"));
   await attempt(`/app/events/${id}#desk`, () => removeParticipant(prisma, user.id, id, String(form.get("userId"))));
+}
+
+async function doToWaitlist(form: FormData) {
+  "use server";
+  const user = await requireApproved();
+  const id = String(form.get("eventId"));
+  const who = String(form.get("userId") ?? "");
+  await attempt(`/app/events/${id}#desk`, () => moveToWaitlist(prisma, user.id, id, who || null), "saved");
 }
 
 async function doAddGuest(form: FormData) {
@@ -720,15 +728,31 @@ export default async function EventPage({ params, searchParams }: Params) {
                   <li key={p.id}>
                     <span>{p.user.name}{p.userId === e.captainId ? " ♛" : ""} <span className="meta">· {p.isMember ? t.member : t.nonMember}</span>{p.confirmedAt && <span className="meta" style={{ color: "var(--ok, #2e7d32)" }}> · {t.rsvpConfirmed}</span>}</span>
                     {p.userId !== e.captainId && (
-                      <form action={doRemoveParticipant}>
-                        <input type="hidden" name="eventId" value={e.id} />
-                        <input type="hidden" name="userId" value={p.userId} />
-                        <button className="btn sm ghost" type="submit">{t.remove}</button>
-                      </form>
+                      <span className="row" style={{ gap: 6 }}>
+                        {user.isOwner && e.startsAt > now && !p.paidAmount && p.userId !== user.id && (
+                          <form action={doToWaitlist}>
+                            <input type="hidden" name="eventId" value={e.id} />
+                            <input type="hidden" name="userId" value={p.userId} />
+                            <button className="btn sm ghost" type="submit">⏳ {t.toWaitlist}</button>
+                          </form>
+                        )}
+                        <form action={doRemoveParticipant}>
+                          <input type="hidden" name="eventId" value={e.id} />
+                          <input type="hidden" name="userId" value={p.userId} />
+                          <button className="btn sm ghost" type="submit">{t.remove}</button>
+                        </form>
+                      </span>
                     )}
                   </li>
                 ))}
               </ul>
+              {user.isOwner && e.pickWaitlist && e.startsAt > now && confirmed.some((p) => p.userId !== e.captainId && p.userId !== user.id && !p.paidAmount) && (
+                <form action={doToWaitlist} style={{ margin: "8px 0" }}>
+                  <input type="hidden" name="eventId" value={e.id} />
+                  <button className="btn sm" type="submit">⏳ {t.allToWaitlist}</button>
+                  <p className="meta">{t.allToWaitlistHint}</p>
+                </form>
+              )}
               {clubGirls.length > 0 && (
                 <form action={doAddParticipant} className="row" style={{ margin: "8px 0 16px" }}>
                   <input type="hidden" name="eventId" value={e.id} />

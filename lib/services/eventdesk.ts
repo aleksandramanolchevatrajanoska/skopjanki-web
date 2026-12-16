@@ -176,3 +176,43 @@ export async function removeParticipant(db: Db, actorId: string, eventId: string
     await reshareLocked(tx, eventId); // the girls left share the whole court
   });
 }
+
+/**
+ * Owner: puts girls who are in back on the waiting list (one, or everyone with `userId` null),
+ * with an email saying the event works with a waiting list. Not the captain, not the owner,
+ * and not a girl who already paid online (that needs a refund first).
+ */
+export async function moveToWaitlist(db: Db, actorId: string, eventId: string, userId: string | null, now = new Date()) {
+  const { actor } = await load(db, actorId, eventId);
+  if (!actor.isOwner) throw new AppError("FORBIDDEN");
+  const out: Parameters<typeof flush>[0] = [];
+  const moved = await db.$transaction(async (tx) => {
+    await lockEventRow(tx, eventId);
+    const ev = await tx.event.findUniqueOrThrow({ where: { id: eventId } });
+    if (ev.startsAt <= now) throw new AppError("EVENT_STARTED");
+    const rs = await tx.reservation.findMany({
+      where: {
+        eventId, status: "CONFIRMED", paidAmount: 0,
+        ...(userId ? { userId } : {}),
+        ...(ev.captainId ? { userId: userId ?? { not: ev.captainId } } : {}),
+        user: { isOwner: false },
+      },
+      include: { user: true },
+    });
+    for (const r of rs) {
+      if (r.userId === ev.captainId) continue;
+      await tx.reservation.update({ where: { id: r.id }, data: { status: "WAITLIST", confirmedAt: null } });
+      const mk = r.user.locale !== "en";
+      out.push({
+        to: r.user.email,
+        subject: mk ? `Листа на чекање: ${ev.title}` : `Waiting list: ${ev.title}`,
+        text: mk
+          ? `Здраво ${r.user.name}!\n\nНастанот „${ev.title}“ е со листа на чекање, и ти си на листата на чекање.\nЌе те известиме за времето и местото и дали влегуваш.\n\n${appUrl(`/app/events/${ev.id}`)}\n\nСкопјанки`
+          : `Hi ${r.user.name}!\n\n"${ev.title}" works with a waiting list, and you're on the waiting list.\nWe'll let you know the time and place, and whether you're in.\n\n${appUrl(`/app/events/${ev.id}`)}\n\nSkopjanki`,
+      });
+    }
+    return rs.filter((r) => r.userId !== ev.captainId).length;
+  });
+  await flush(out);
+  return moved;
+}

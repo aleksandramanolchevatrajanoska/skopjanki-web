@@ -230,6 +230,18 @@ describe("fusion (online, Stripe)", () => {
     expect(await acceptOffer(db, m.id, e.id, T0)).toMatchObject({ status: "PENDING_PAYMENT", amountDue: 1500 });
   });
 
+  it("owner moves everyone who is in back to the waiting list", async () => {
+    const owner = await girl({ owner: true });
+    const e = await createEvent(db, owner.id, { kind: "FUSION", title: "Coffee", startsAt: new Date(T0.getTime() + 20 * DAY), minSpots: 1, maxSpots: 5, pricingMode: "ONLINE" }, new Date(T0.getTime() - 3 * DAY));
+    const [a, b] = [await girl({ member: true }), await girl({ member: true })];
+    await reserve(db, a.id, e.id, T0);
+    await reserve(db, b.id, e.id, T0);
+    const { moveToWaitlist } = await import("@/lib/services/eventdesk");
+    await expect(moveToWaitlist(db, a.id, e.id, null, T0)).rejects.toThrow();
+    expect(await moveToWaitlist(db, owner.id, e.id, null, T0)).toBe(2);
+    expect(await db.reservation.count({ where: { eventId: e.id, status: "WAITLIST" } })).toBe(2);
+  });
+
   it("unpaid holds expire after 30 minutes and the seat is free again", async () => {
     const e = await fusion();
     const [a, b, c] = [await girl({ member: true }), await girl({ member: true }), await girl({ member: true })];

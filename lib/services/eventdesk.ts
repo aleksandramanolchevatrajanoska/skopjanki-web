@@ -207,8 +207,8 @@ export async function moveToWaitlist(db: Db, actorId: string, eventId: string, u
         to: r.user.email,
         subject: mk ? `Листа на чекање: ${ev.title}` : `Waiting list: ${ev.title}`,
         text: mk
-          ? `Здраво ${r.user.name}!\n\nНастанот „${ev.title}“ е со листа на чекање, и ти си на листата на чекање.\nЌе те известиме за времето и местото и дали влегуваш.\n\n${appUrl(`/app/events/${ev.id}`)}\n\nСкопјанки`
-          : `Hi ${r.user.name}!\n\n"${ev.title}" works with a waiting list, and you're on the waiting list.\nWe'll let you know the time and place, and whether you're in.\n\n${appUrl(`/app/events/${ev.id}`)}\n\nSkopjanki`,
+          ? `Здраво ${r.user.name}!\n\nНастанот „${ev.title}“ е со листа на чекање, и ти си на листата на чекање.\nЌе те известиме за времето и местото следната недела, stay tuned!\n\n${appUrl(`/app/events/${ev.id}`)}\n\nСкопјанки`
+          : `Hi ${r.user.name}!\n\n"${ev.title}" works with a waiting list, and you're on the waiting list.\nWe'll let you know the time and place next week, stay tuned!\n\n${appUrl(`/app/events/${ev.id}`)}\n\nSkopjanki`,
       });
     }
     return rs.filter((r) => r.userId !== ev.captainId).length;

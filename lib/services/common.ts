@@ -34,8 +34,15 @@ export function seatTakenWhere(eventId: string, now: Date): Prisma.ReservationWh
   };
 }
 
+/** Seats taken: girls signed up (or holding a seat) plus the girls the organiser added by hand. */
 export async function seatsTaken(tx: Tx, eventId: string, now: Date) {
-  return tx.reservation.count({ where: seatTakenWhere(eventId, now) });
+  const [signed, guests] = await Promise.all([tx.reservation.count({ where: seatTakenWhere(eventId, now) }), tx.eventGuest.count({ where: { eventId } })]);
+  return signed + guests;
+}
+
+/** The girls added by hand to an event, for the price split. */
+export function guestsOf(db: Tx | Db, eventId: string) {
+  return db.eventGuest.findMany({ where: { eventId }, select: { isMember: true, attended: true } });
 }
 
 /** End of the members' first hours. A member's own plan has none: everyone can join straight away. */
@@ -50,9 +57,16 @@ export function lockTime(e: Pick<Event, "startsAt" | "lockHours">) {
 }
 
 /** Paying = confirmed girls except the captain (she plays free). */
-export function payingCounts(e: Pick<Event, "captainId" | "kind"> & { captainPays?: boolean }, rs: Pick<Reservation, "userId" | "isMember" | "status" | "attended">[], onlyAttended = false) {
+export type GuestCount = { isMember: boolean; attended?: boolean | null };
+/** Girls who pay a share: those signed up (not a free captain) plus the girls the organiser added by hand. */
+export function payingCounts(e: Pick<Event, "captainId" | "kind"> & { captainPays?: boolean }, rs: Pick<Reservation, "userId" | "isMember" | "status" | "attended">[], onlyAttended = false, guests: GuestCount[] = []) {
   let members = 0;
   let nonMembers = 0;
+  for (const g of guests) {
+    if (onlyAttended && g.attended !== true) continue;
+    if (g.isMember) members++;
+    else nonMembers++;
+  }
   for (const r of rs) {
     if (r.status !== "CONFIRMED") continue;
     if (hasCaptainSeat(e) && r.userId === e.captainId) continue;
@@ -81,7 +95,7 @@ export async function lockPrices(tx: Tx, event: Event, now: Date): Promise<{ eve
   if (event.lockedAt && event.lockedPriceMember != null && event.lockedPriceNonMember != null) {
     const locked = { member: event.lockedPriceMember, nonMember: event.lockedPriceNonMember };
     const rs = await tx.reservation.findMany({ where: { eventId: event.id, status: "CONFIRMED" } });
-    const c = payingCounts(event, rs);
+    const c = payingCounts(event, rs, false, await guestsOf(tx, event.id));
     const nowPrices = event.pricingMode === "SPLIT" && c.members + c.nonMembers > 0 ? pricesFor(event, c.nonMembers, c.members) : null;
     const lower = lockedLower(locked, nowPrices);
     if (lower.member === locked.member && lower.nonMember === locked.nonMember) return { event, prices: locked };
@@ -94,7 +108,7 @@ export async function lockPrices(tx: Tx, event: Event, now: Date): Promise<{ eve
     if (m !== r.isMember) await tx.reservation.update({ where: { id: r.id }, data: { isMember: m } });
     r.isMember = m;
   }
-  const c = payingCounts(event, rs);
+  const c = payingCounts(event, rs, false, await guestsOf(tx, event.id));
   const prices =
     pricesFor(event, c.nonMembers, c.members) ??
     (event.totalCost != null ? splitPrices(event.totalCost, 1, 0, 0) : null) ?? { member: 0, nonMember: 0 };
@@ -134,7 +148,7 @@ export async function reshareLocked(db: Tx | Db, eventId: string) {
   const e = await db.event.findUniqueOrThrow({ where: { id: eventId } });
   if (!e.lockedAt || e.pricingMode !== "SPLIT") return;
   const rs = await db.reservation.findMany({ where: { eventId, status: "CONFIRMED" } });
-  const c = payingCounts(e, rs);
+  const c = payingCounts(e, rs, false, await guestsOf(db, eventId));
   const p = c.members + c.nonMembers > 0 ? pricesFor(e, c.nonMembers, c.members) : null;
   // It only ever goes down: when a girl leaves, the club pays the partner for her seat, not the others.
   if (p && e.lockedPriceMember != null && e.lockedPriceNonMember != null) {
@@ -179,7 +193,7 @@ export async function fixPriceNow(db: Db, eventId: string, fix: boolean, now = n
     return null;
   }
   const rs = await db.reservation.findMany({ where: { eventId, status: "CONFIRMED" } });
-  const c = payingCounts(e, rs);
+  const c = payingCounts(e, rs, false, await guestsOf(db, eventId));
   const p = c.members + c.nonMembers > 0 ? pricesFor(e, c.nonMembers, c.members) : pricesFor(e, 1, 0);
   if (!p) throw new AppError("PRICE_NOT_SET");
   await db.event.update({ where: { id: eventId }, data: { lockedAt: e.lockedAt ?? now, lockedPriceMember: p.member, lockedPriceNonMember: p.nonMember } });

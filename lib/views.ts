@@ -46,13 +46,14 @@ export async function loadEventCards(where: Prisma.EventWhereInput, userId: stri
       business: { select: { id: true, name: true, category: true } },
       captain: true,
       reservations: true,
+      guests: { select: { isMember: true, attended: true } },
       poster: { select: { eventId: true, updatedAt: true } },
       photos: { select: { id: true }, orderBy: { createdAt: "asc" }, take: 1 },
     },
     take: 60,
   });
   return events.map((e): EventCard => {
-    const c = payingCounts(e, e.reservations);
+    const c = payingCounts(e, e.reservations, false, e.guests);
     const range =
       e.lockedPriceMember != null && e.lockedPriceNonMember != null
         ? (() => {
@@ -71,10 +72,11 @@ export async function loadEventCards(where: Prisma.EventWhereInput, userId: stri
               return { nonMember: [p.nonMember, p.nonMember] as [number, number], member: [p.member, p.member] as [number, number], fixed: true, canDrop: c.members + c.nonMembers + (hasCaptainSeat(e) && e.captainId ? 1 : 0) < e.maxSpots };
             })()
           : priceRange(e, c.nonMembers, c.members);
-    const { reservations, poster, photos, ...rest } = e;
+    const { reservations, poster, photos, guests, ...rest } = e;
     return {
       ...rest,
-      confirmed: reservations.filter((r) => r.status === "CONFIRMED").length,
+      // Girls added by hand count too: 10 / 10 means 10 girls, whoever put them on the list.
+      confirmed: reservations.filter((r) => r.status === "CONFIRMED").length + guests.length,
       waiting: reservations.filter((r) => r.status === "WAITLIST").length,
       range,
       mine: userId ? reservations.find((r) => r.userId === userId && r.status !== "CANCELLED") ?? null : null,

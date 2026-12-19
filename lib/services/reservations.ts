@@ -4,7 +4,7 @@ import { isMember, isMembersOnly, TRIAL_EVENTS } from "../membership";
 import { hasPrice, pricesFor } from "../pricing";
 import { DAY, HOUR, formatDateTime } from "../time";
 import {
-  AppError, payingCounts, reshareLocked, flush, lockEventRow, lockPrices, lockTime, earlyAccessEnds, seatsTaken, ownerEmailsFromDb, trialEventsUsed,
+  AppError, payingCounts, reshareLocked, flush, lockEventRow, lockPrices, lockTime, earlyAccessEnds, seatsTaken, guestsOf, ownerEmailsFromDb, trialEventsUsed,
   type Db, type Outbox, type Tx,
 } from "./common";
 
@@ -432,7 +432,7 @@ export async function decideLeave(db: Db, actorId: string, reservationId: string
     let share: number | null = null;
     if (!approve && event.kind !== "FUSION" && event.pricingMode !== "ONLINE") {
       const rs = await tx.reservation.findMany({ where: { eventId: event.id, status: "CONFIRMED" } });
-      const c = payingCounts(event, rs);
+      const c = payingCounts(event, rs, false, await guestsOf(tx, event.id));
       const p =
         event.lockedPriceMember != null && event.lockedPriceNonMember != null
           ? { member: event.lockedPriceMember, nonMember: event.lockedPriceNonMember }

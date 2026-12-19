@@ -415,3 +415,21 @@ describe("organiser removes a membership", () => {
     expect(await db.emailLog.count({ where: { to: { contains: m.email } } })).toBe(0);
   });
 });
+
+describe("girls added by hand", () => {
+  it("count in the seats, the card's 10 / 10 and the price split", async () => {
+    const owner = await girl({ owner: true });
+    const e = await weekly(owner.id, { minSpots: 1, maxSpots: 3, totalCost: 1200 });
+    const { addGuest } = await import("@/lib/services/eventdesk");
+    const { loadEventCards } = await import("@/lib/views");
+    await addGuest(db, owner.id, e.id, { name: "Ана" });
+    await addGuest(db, owner.id, e.id, { name: "Мила" });
+    const a = await girl({ member: true });
+    expect((await reserve(db, a.id, e.id, T0)).status).toBe("CONFIRMED");
+    const b = await girl({ member: true });
+    expect((await reserve(db, b.id, e.id, T0)).status).toBe("WAITLIST"); // 2 by hand + 1 signed up = full
+    const [card] = await loadEventCards({ id: e.id }, null);
+    expect(card.confirmed).toBe(3);
+    expect(card.range?.member[0]).toBe(400); // 1200 shared by the 3 girls
+  });
+});

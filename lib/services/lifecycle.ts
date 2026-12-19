@@ -68,7 +68,7 @@ export async function runLifecycle(db: Db, now = new Date()) {
       captain: true,
       partner: { select: { name: true, address: true, mapsUrl: true } },
       business: { select: { name: true } },
-      _count: { select: { guests: true } },
+      guests: { select: { isMember: true, attended: true } },
     },
   });
   for (const e of soon) {
@@ -76,8 +76,8 @@ export async function runLifecycle(db: Db, now = new Date()) {
     const waiting = e.reservations.filter((r) => r.status === "WAITLIST");
     e.reservations = e.reservations.filter((r) => r.status === "CONFIRMED");
     const out: Outbox = [];
-    const people = e.reservations.length + e._count.guests;
-    const c = payingCounts(e, e.reservations);
+    const people = e.reservations.length + e.guests.length;
+    const c = payingCounts(e, e.reservations, false, e.guests);
     const prices: Prices | null =
       e.lockedAt && e.lockedPriceMember != null && e.lockedPriceNonMember != null
         ? { member: e.lockedPriceMember, nonMember: e.lockedPriceNonMember }

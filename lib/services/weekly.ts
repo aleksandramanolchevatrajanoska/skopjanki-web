@@ -207,7 +207,32 @@ export async function autoSendWeekly(db: Db, now = new Date()) {
   await db.weeklyLetter.upsert({ where: { weekKey: wk }, create: { weekKey: wk, title: "", body: "" }, update: {} });
   const claim = await db.weeklyLetter.updateMany({ where: { weekKey: wk, sentAt: null }, data: { sentAt: now } });
   if (claim.count !== 1) return null;
+  // The organiser's own message goes this week instead of the letter.
+  const instead = await db.mailout.findFirst({ where: { replacesWeek: wk, sentAt: null }, orderBy: { createdAt: "desc" } });
+  if (instead) {
+    const n = await sendMailout(db, instead.id, instead.audience === "MEMBERS" ? "MEMBERS" : "ALL", now);
+    await db.weeklyLetter.update({ where: { weekKey: wk }, data: { sentCount: n } });
+    return { sent: n, skipped: false, replaced: true };
+  }
   return sendWeekly(db, now, true);
+}
+
+/** The week of the next Monday-10:00 letter that has not gone yet. */
+export async function nextWeeklyKey(db: Db, now = new Date()) {
+  const { day } = skopjeDayHour(now);
+  const wk = day === 1 ? weekKey(now) : weekKey(new Date(now.getTime() + ((8 - day) % 7) * DAY));
+  const letter = await db.weeklyLetter.findUnique({ where: { weekKey: wk } });
+  return letter?.sentAt ? weekKey(new Date(now.getTime() + 7 * DAY)) : wk;
+}
+
+/** Puts the message in place of the next weekly letter (or takes it back with week null). */
+export async function scheduleMailout(db: Db, id: string, audience: "MEMBERS" | "ALL" | null, now = new Date()) {
+  const m = await db.mailout.findUniqueOrThrow({ where: { id } });
+  if (m.sentAt) throw new AppError("BAD_INPUT");
+  if (audience && !m.body.trim() && !m.images.length) throw new AppError("BAD_INPUT");
+  const week = audience ? await nextWeeklyKey(db, now) : null;
+  await db.mailout.update({ where: { id }, data: { replacesWeek: week, audience } });
+  return week;
 }
 
 /** Wednesday: the plans of the next 7 days, to members only, once a week. */

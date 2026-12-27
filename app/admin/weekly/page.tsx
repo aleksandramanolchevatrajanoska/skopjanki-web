@@ -4,7 +4,7 @@ import { attempt, str } from "@/lib/act";
 import { DAY, weekKey } from "@/lib/time";
 import {
   composeMailout, composeWeekly, mailoutDraft, mailoutRecipients, MAILOUT_MAX_IMAGES, moveMailoutImage, removeMailoutImage,
-  sendMailout, sendMailoutTest, sendWeekly, sendWeeklyTest,
+  nextWeeklyKey, scheduleMailout, sendMailout, sendMailoutTest, sendWeekly, sendWeeklyTest,
 } from "@/lib/services/weekly";
 import { redirect } from "next/navigation";
 import { Flash } from "@/components/Flash";
@@ -38,6 +38,16 @@ async function sendMail(form: FormData) {
   if (form.get("sure") !== "on") redirect(`${CUSTOM}?err=BAD_INPUT`);
   const audience = form.get("audience") === "ALL" ? "ALL" : "MEMBERS";
   await attempt(CUSTOM, () => sendMailout(prisma, str(form.get("id")), audience), "weeklySent");
+}
+
+/** Instead of the next weekly letter: goes by itself on Monday at 10:00. */
+async function scheduleMail(form: FormData) {
+  "use server";
+  await requireOwner();
+  const cancel = form.get("cancel") === "1";
+  if (!cancel && form.get("sure") !== "on") redirect(`${CUSTOM}?err=BAD_INPUT`);
+  const audience = form.get("audience") === "MEMBERS" ? "MEMBERS" : "ALL";
+  await attempt(CUSTOM, () => scheduleMailout(prisma, str(form.get("id")), cancel ? null : audience), "saved");
 }
 
 async function dropImage(form: FormData) {
@@ -101,12 +111,14 @@ export default async function Weekly({ searchParams }: { searchParams: Promise<R
 
 async function Custom() {
   const now = new Date();
-  const [draft, members, all, sent] = await Promise.all([
+  const [draft, members, all, sent, nextWeek] = await Promise.all([
     mailoutDraft(prisma),
     mailoutRecipients(prisma, "MEMBERS", now).then((x) => x.length),
     mailoutRecipients(prisma, "ALL", now).then((x) => x.length),
     prisma.mailout.findMany({ where: { sentAt: { not: null } }, orderBy: { sentAt: "desc" }, take: 10 }),
+    nextWeeklyKey(prisma, now),
   ]);
+  const nextMonday = mondayOf(nextWeek);
   const preview = composeMailout(draft);
   const empty = !draft.body.trim() && draft.images.length === 0;
   const hidden = <input type="hidden" name="id" value={draft.id} />;
@@ -170,6 +182,28 @@ async function Custom() {
             <label className="row check" style={{ fontWeight: 400, marginTop: 8 }}><input type="checkbox" name="sure" required /> Да, го проверив тестот, прати</label>
             <button className="btn pink" type="submit" disabled={empty} style={{ marginTop: 8 }}>Прати</button>
           </form>
+          <div style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+            <h3>Наместо неделниот билтен</h3>
+            {draft.replacesWeek ? (
+              <form action={scheduleMail}>
+                {hidden}
+                <input type="hidden" name="cancel" value="1" />
+                <p className="notice ok">⏰ Закажана: оди сама во понеделник {mondayOf(draft.replacesWeek)} во 10:00, {draft.audience === "MEMBERS" ? "само на членките" : "на сите девојки"}, наместо неделниот билтен. До тогаш можеш уште да ја менуваш.</p>
+                <button className="btn sm ghost" type="submit">Откажи го закажувањето (билтенот пак оди нормално)</button>
+              </form>
+            ) : (
+              <form action={scheduleMail}>
+                {hidden}
+                <p className="meta">Оваа порака оди сама во понеделник {nextMonday} во 10:00, а автоматскиот неделен билтен таа недела не оди.</p>
+                <select name="audience" defaultValue="ALL" style={{ width: "auto" }} aria-label="Кому">
+                  <option value="ALL">На сите девојки ({all})</option>
+                  <option value="MEMBERS">Само на членките ({members})</option>
+                </select>
+                <label className="row check" style={{ fontWeight: 400, marginTop: 8 }}><input type="checkbox" name="sure" required /> Да, го проверив тестот</label>
+                <button className="btn" type="submit" disabled={empty} style={{ marginTop: 8 }}>⏰ Закажи за понеделник 10:00</button>
+              </form>
+            )}
+          </div>
         </div>
       </div>
       {sent.length > 0 && (
@@ -251,4 +285,12 @@ async function Auto({ sp }: { sp: Record<string, string | undefined> }) {
       </div>
     </>
   );
+}
+
+/** "2026-W53" → the date of that Monday, e.g. 28.12. */
+function mondayOf(week: string) {
+  const [y, w] = week.split("-W").map(Number);
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  const monday = new Date(jan4.getTime() + ((w - 1) * 7 - ((jan4.getUTCDay() + 6) % 7)) * 86400_000);
+  return `${monday.getUTCDate()}.${monday.getUTCMonth() + 1}.`;
 }

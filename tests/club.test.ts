@@ -174,3 +174,18 @@ describe("event chat messages go by email to the girls who are in", () => {
     expect(r[0].body).toContain("Кога:");
   });
 });
+
+describe("a message instead of the weekly letter", () => {
+  it("goes by itself on Monday 10:00 and the weekly letter does not", async () => {
+    const { scheduleMailout, autoSendWeekly } = await import("@/lib/services/weekly");
+    await girl();
+    const m = await db.mailout.create({ data: { subject: "Благодарам", body: "Здраво девојки!" } });
+    const sunday = new Date("2026-12-27T18:00:00Z");
+    expect(await scheduleMailout(db, m.id, "ALL", sunday)).toBe("2026-W53");
+    expect(await autoSendWeekly(db, new Date("2026-12-28T08:00:00Z"))).toBeNull(); // 09:00 in Skopje: not yet
+    const r = await autoSendWeekly(db, new Date("2026-12-28T09:30:00Z"));
+    expect(r).toMatchObject({ replaced: true, sent: 1 });
+    expect((await db.mailout.findUniqueOrThrow({ where: { id: m.id } })).sentAt).not.toBeNull();
+    expect(await autoSendWeekly(db, new Date("2026-12-28T11:00:00Z"))).toBeNull(); // once
+  });
+});

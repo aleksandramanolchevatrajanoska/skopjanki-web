@@ -379,7 +379,8 @@ model Mailout {
   subject   String    @default("")
   body      String    @default("")
   images    String[]  @default([]) // SiteImage keys, in order
-  audience  String?   // MEMBERS | ALL, once sent
+  audience  String?   // MEMBERS | ALL, once sent (or chosen when it replaces a weekly letter)
+  replacesWeek String? // goes by itself on that week's Monday at 10:00, instead of the weekly letter
   sentAt    DateTime?
   sentCount Int       @default(0)
   createdAt DateTime  @default(now())

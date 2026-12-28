@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { attempt, int } from "@/lib/act";
 import { isMember, MEMBERSHIP_MKD } from "@/lib/membership";
 import { addMonths } from "@/lib/time";
+import { MonthsSelect } from "@/components/MonthsSelect";
 import { addGirl, adminUpdateProfile, closeCancelRequest, decideUser, endMembership, setMembership } from "@/lib/services/users";
 import { BACKGROUNDS, dicts } from "@/lib/i18n";
 import { str } from "@/lib/act";
@@ -284,9 +285,7 @@ export default async function Girls({ searchParams }: { searchParams: Promise<Re
                   {u.status === "APPROVED" && !u.isOwner && (
                     <form action={membership} className="row" title="Membership paid in cash">
                       <input type="hidden" name="id" value={u.id} />
-                      <select name="months" defaultValue="1" style={{ width: "auto" }}>
-                        <option value="1">+1 month</option><option value="3">+3 months</option><option value="12">+12 months</option><option value="0">End</option>
-                      </select>
+                      <MonthsSelect />
                       <button className="btn sm ghost" type="submit">Set</button>
                     </form>
                   )}

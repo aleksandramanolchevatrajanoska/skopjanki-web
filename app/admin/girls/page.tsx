@@ -116,12 +116,15 @@ function cardMessage(name: string, link: string) {
 export default async function Girls({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
+  const onlyMembers = sp.only === "members";
   const users = await prisma.user.findMany({
     where: q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } : {},
     include: { debts: { where: { paidAt: null, waivedAt: null }, include: { event: true } } },
     orderBy: [{ status: "asc" }, { name: "asc" }],
   });
   const members = users.filter((u) => isMember(u)).length;
+  const shown = onlyMembers ? users.filter((u) => isMember(u)) : users;
+  const filterHref = (only: boolean) => `/admin/girls?${new URLSearchParams({ ...(q ? { q } : {}), ...(only ? { only: "members" } : {}) }).toString()}`;
   const requests = users.filter((u) => u.membershipRequestedAt && !isMember(u));
   const cancels = users.filter((u) => u.membershipCancelRequestedAt);
   const noCard = users.filter((u) => isMember(u) && !u.isOwner && !u.memberCardSentAt && u.status === "APPROVED");
@@ -209,12 +212,18 @@ export default async function Girls({ searchParams }: { searchParams: Promise<Re
           </ul>
         </section>
       )}
-      <form className="row" style={{ margin: "12px 0" }}><input name="q" defaultValue={q} placeholder="Search name or email" style={{ maxWidth: 320 }} /><button className="btn sm" type="submit">Search</button></form>
+      <form className="row" style={{ margin: "12px 0" }}>
+        <input name="q" defaultValue={q} placeholder="Search name or email" style={{ maxWidth: 320 }} />
+        {onlyMembers && <input type="hidden" name="only" value="members" />}
+        <button className="btn sm" type="submit">Search</button>
+        <a className={onlyMembers ? "btn sm ghost" : "btn sm"} href={filterHref(false)}>All</a>
+        <a className={onlyMembers ? "btn sm pink" : "btn sm ghost"} href={filterHref(true)}>Members only ({members})</a>
+      </form>
       <div className="tablewrap">
         <table>
           <thead><tr><th>Name</th><th>Status</th><th>Member</th><th>Open debts</th><th>Actions</th></tr></thead>
           <tbody>
-            {users.map((u) => (
+            {shown.map((u) => (
               <tr key={u.id}>
                 <td>
                   <strong>{u.name}</strong><div className="meta">{u.email}{u.phone ? ` · ${u.phone}` : ""}{u.instagram ? ` · @${u.instagram}` : ""}</div>
